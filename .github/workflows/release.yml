@@ -39,8 +39,8 @@ jobs:
         run: |
           npm install -g npm@latest
           version="${GITHUB_REF_NAME#v}"
-          if npm view "devsweep@$version" version >/dev/null 2>&1; then
-            echo "devsweep@$version is already on npm"
+          if npm view "@jalajcodes/devsweep@$version" version >/dev/null 2>&1; then
+            echo "@jalajcodes/devsweep@$version is already on npm"
           else
             npm publish --access public
           fi

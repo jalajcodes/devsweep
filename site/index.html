@@ -147,13 +147,13 @@
 
     <div class="install" id="install">
       <div class="tabs" role="tablist">
-        <button role="tab" aria-selected="true" data-cmd="npx devsweep" data-note="Runs the latest version without installing. Needs Node.js 18.15 or later.">npx</button>
+        <button role="tab" aria-selected="true" data-cmd="npx @jalajcodes/devsweep" data-note="Runs the latest version without installing. Needs Node.js 18.15 or later.">npx</button>
         <button role="tab" aria-selected="false" data-cmd="brew install jalajcodes/tap/devsweep" data-note="Installs Node.js too, if you don't have it.">Homebrew</button>
-        <button role="tab" aria-selected="false" data-cmd="npm install -g devsweep" data-note="Then run devsweep.">npm</button>
-        <button role="tab" aria-selected="false" data-cmd="yarn global add devsweep" data-note="Or run once with: yarn dlx devsweep">yarn</button>
+        <button role="tab" aria-selected="false" data-cmd="npm install -g @jalajcodes/devsweep" data-note="Then run devsweep.">npm</button>
+        <button role="tab" aria-selected="false" data-cmd="yarn global add @jalajcodes/devsweep" data-note="Or run once with: yarn dlx @jalajcodes/devsweep">yarn</button>
         <button role="tab" aria-selected="false" data-cmd="curl -fsSL https://devsweep.jalaj.fyi/install.sh | bash" data-note="Installs to ~/.local/bin. Needs Node.js 18.15 or later.">curl</button>
       </div>
-      <div class="cmd"><code id="cmd">npx devsweep</code><button class="copy" id="copy">Copy</button></div>
+      <div class="cmd"><code id="cmd">npx @jalajcodes/devsweep</code><button class="copy" id="copy">Copy</button></div>
       <p class="note" id="note">Runs the latest version without installing. Needs Node.js 18.15 or later.</p>
     </div>
 
@@ -285,7 +285,7 @@ devsweep --projects ~/work --projects ~/oss</pre>
     </details>
     <details>
       <summary>How do I uninstall it?</summary>
-      <p><code>brew uninstall devsweep</code>, <code>npm uninstall -g devsweep</code>, <code>yarn global remove devsweep</code>, or <code>curl -fsSL https://devsweep.jalaj.fyi/install.sh | bash -s -- --uninstall</code>.</p>
+      <p><code>brew uninstall devsweep</code>, <code>npm uninstall -g @jalajcodes/devsweep</code>, <code>yarn global remove @jalajcodes/devsweep</code>, or <code>curl -fsSL https://devsweep.jalaj.fyi/install.sh | bash -s -- --uninstall</code>.</p>
     </details>
   </section>
 

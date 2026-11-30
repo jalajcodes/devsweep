@@ -26,11 +26,11 @@ The sizes above are an invented example.
 Pick one. Every option except Homebrew needs Node.js 18.15 or later.
 
 ```sh
-npx devsweep                                   # run without installing
-brew install jalajcodes/tap/devsweep           # Homebrew
-npm install -g devsweep                        # npm
-yarn global add devsweep                       # Yarn
-curl -fsSL https://devsweep.jalaj.fyi/install.sh | bash   # no package manager
+npx @jalajcodes/devsweep                                 # run without installing
+brew install jalajcodes/tap/devsweep                     # Homebrew
+npm install -g @jalajcodes/devsweep                      # npm
+yarn global add @jalajcodes/devsweep                     # Yarn
+curl -fsSL https://devsweep.jalaj.fyi/install.sh | bash  # no package manager
 ```
 
 ## Use
