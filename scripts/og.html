@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- Source of site/og.png (1200x630). Render with scripts/render-og.sh. Sizes are invented example data. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 630px; }
+  body {
+    background: radial-gradient(900px 500px at 90% 110%, #063b2b 0%, transparent 60%), #0c0c0e;
+    color: #f4f4f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+    padding: 64px 72px;
+    display: grid;
+    grid-template-columns: 1fr 520px;
+    gap: 48px;
+    align-items: center;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; font: 600 30px/1 ui-monospace, "SF Mono", Menlo, monospace; }
+  .logo { width: 48px; height: 48px; }
+  h1 { margin-top: 40px; font-size: 64px; line-height: 1.05; letter-spacing: -0.02em; font-weight: 800; }
+  h1 em { font-style: normal; color: #34d399; }
+  p { margin-top: 24px; font-size: 24px; line-height: 1.4; color: #a1a1aa; }
+  .url { margin-top: 36px; font: 500 22px/1 ui-monospace, "SF Mono", Menlo, monospace; color: #34d399; }
+  .term {
+    background: #08080a; border: 1px solid #26262c; border-radius: 16px; overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  }
+  .bar { display: flex; gap: 8px; padding: 14px 16px; border-bottom: 1px solid #1c1c21; }
+  .bar i { width: 12px; height: 12px; border-radius: 50%; background: #3f3f46; }
+  pre { padding: 18px 20px 22px; font: 17px/1.65 ui-monospace, "SF Mono", Menlo, monospace; color: #e7e7ea; }
+  .g { color: #34d399; } .y { color: #fbbf24; } .c { color: #67e8f9; font-weight: 700; } .d { color: #8a8a96; } .b { font-weight: 700; }
+</style>
+</head>
+<body>
+  <div>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#10b981"/><path d="M9 22l6-12 2 4 6-4-4 12z" fill="white"/></svg>
+      devsweep
+    </div>
+    <h1>Get back the <em>100&nbsp;GB</em> your dev tools hoard.</h1>
+    <p>Finds what Xcode, Android Studio, Docker and package managers leave on your Mac. Deletes only what you pick.</p>
+    <div class="url">devsweep.jalaj.fyi</div>
+  </div>
+  <div class="term">
+    <div class="bar"><i></i><i></i><i></i></div>
+<pre><span class="c">Caches</span>
+<span class="g">◉</span> <span class="b">14.2 GB</span> <span class="g">safe  </span> Aerial videos
+<span class="g">◉</span> <span class="b">10.4 GB</span> <span class="g">safe  </span> Yarn cache
+<span class="g">◉</span> <span class="b"> 9.8 GB</span> <span class="g">safe  </span> DerivedData
+<span class="c">Xcode and simulators</span>
+<span class="d">○</span> <span class="b">19.3 GB</span> <span class="y">review</span> iOS 18.6 runtime
+<span class="d">○</span> <span class="b">10.6 GB</span> <span class="y">review</span> iOS 26.5 runtime
+<span class="c">Android</span>
+<span class="d">○</span> <span class="b"> 2.9 GB</span> <span class="y">review</span> NDK 23.1
+<span class="c">Containers</span>
+<span class="d">○</span> <span class="b">17.6 GB</span> <span class="y">review</span> Colima VM
+<span class="d">──────────────────────────────</span>
+ <span class="b">3 selected, 34.4 GB</span></pre>
+  </div>
+</body>
+</html>
