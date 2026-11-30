@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>devsweep: free the disk space your dev tools hoard</title>
+<meta name="description" content="devsweep finds the gigabytes that Xcode, Android Studio, Docker and package managers leave on your Mac, explains each one, and deletes only what you pick.">
+<meta property="og:title" content="devsweep">
+<meta property="og:description" content="Find and delete the gigabytes that Xcode, Android Studio, Docker and package managers leave on your Mac.">
+<meta property="og:url" content="https://jalajcodes.github.io/devsweep/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2310b981'/><path d='M9 22l6-12 2 4 6-4-4 12z' fill='white'/></svg>">
+<style>
+  :root {
+    --bg: #fbfbf9;
+    --bg-soft: #f2f2ee;
+    --card: #ffffff;
+    --text: #18181b;
+    --muted: #5b5b66;
+    --line: #e4e4de;
+    --accent: #059669;
+    --accent-soft: #d1fae5;
+    --warn: #b45309;
+    --term-bg: #111114;
+    --term-text: #e7e7ea;
+    --term-dim: #8a8a96;
+    --term-green: #34d399;
+    --term-yellow: #fbbf24;
+    --term-cyan: #67e8f9;
+    --radius: 14px;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0c0c0e;
+      --bg-soft: #141417;
+      --card: #16161a;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --line: #26262c;
+      --accent: #34d399;
+      --accent-soft: #063b2b;
+      --warn: #fbbf24;
+      --term-bg: #08080a;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0c0c0e; --bg-soft: #141417; --card: #16161a; --text: #f4f4f5; --muted: #a1a1aa;
+    --line: #26262c; --accent: #34d399; --accent-soft: #063b2b; --warn: #fbbf24; --term-bg: #08080a;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; overflow-x: hidden; background: var(--bg); color: var(--text); font: 17px/1.6 var(--sans); }
+  a { color: var(--accent); }
+  code, pre, kbd { font-family: var(--mono); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; color: var(--text); text-decoration: none; }
+  .logo svg { width: 28px; height: 28px; }
+  nav .links { display: flex; gap: 20px; font-size: 15px; }
+  nav .links a { color: var(--muted); text-decoration: none; }
+  nav .links a:hover { color: var(--text); }
+
+  .hero { padding: 48px 0 32px; text-align: center; }
+  .pill { display: inline-block; font-size: 13px; padding: 4px 12px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 600; margin-bottom: 18px; }
+  h1 { font-size: clamp(36px, 7vw, 64px); line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 18px; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lede { font-size: clamp(17px, 2.4vw, 21px); color: var(--muted); max-width: 640px; margin: 0 auto 32px; }
+
+  .install { max-width: 620px; margin: 0 auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; text-align: left; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .tabs button { flex: 1; min-width: 80px; background: none; border: 0; padding: 12px 10px; font: 600 14px var(--sans); color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  .cmd { display: flex; align-items: center; gap: 12px; padding: 16px 16px 16px 18px; }
+  .cmd code { flex: 1; font-size: 15px; overflow-x: auto; white-space: nowrap; }
+  .cmd code::before { content: "$ "; color: var(--muted); }
+  .copy { flex: none; border: 1px solid var(--line); background: var(--bg-soft); color: var(--text); border-radius: 8px; padding: 6px 12px; font: 600 13px var(--sans); cursor: pointer; }
+  .copy:hover { border-color: var(--accent); }
+  .note { font-size: 13px; color: var(--muted); padding: 0 18px 14px; margin: -6px 0 0; }
+
+  .terminal { margin: 56px auto 0; max-width: 860px; background: var(--term-bg); border-radius: var(--radius); box-shadow: 0 30px 80px -30px rgba(0,0,0,.45); overflow: hidden; text-align: left; border: 1px solid #222; }
+  .terminal .bar { display: flex; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #1f1f24; }
+  .terminal .bar i { width: 12px; height: 12px; border-radius: 50%; background: #3a3a40; }
+  .terminal pre { margin: 0; padding: 18px 20px 22px; color: var(--term-text); font-size: 13.5px; line-height: 1.6; overflow-x: auto; }
+  .t-dim { color: var(--term-dim); } .t-g { color: var(--term-green); } .t-y { color: var(--term-yellow); } .t-c { color: var(--term-cyan); } .t-b { font-weight: 700; }
+  .t-focus { background: #1d1d22; display: inline-block; width: 100%; }
+
+  section { padding: 72px 0 8px; }
+  h2 { font-size: clamp(26px, 4vw, 36px); letter-spacing: -0.02em; margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 32px; max-width: 680px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .card h3 { margin: 10px 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .icon { width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
+  .icon svg { width: 20px; height: 20px; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--bg-soft); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  .badge { display: inline-block; font: 600 12px var(--mono); padding: 2px 8px; border-radius: 6px; }
+  .safe { background: var(--accent-soft); color: var(--accent); }
+  .review { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+  .table-wrap { overflow-x: auto; }
+
+  .usage pre { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; overflow-x: auto; font-size: 14px; margin: 0; }
+  .usage .c { color: var(--muted); }
+
+  details { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; margin-bottom: 12px; }
+  summary { font-weight: 600; cursor: pointer; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+
+  footer { padding: 72px 0 48px; color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+  footer a { color: var(--muted); }
+
+  @media (max-width: 600px) {
+    nav .links a.hide-sm { display: none; }
+    .terminal pre { font-size: 11.5px; padding: 14px; }
+    th, td { padding: 10px 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="logo" href="#">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#10b981"/><path d="M9 22l6-12 2 4 6-4-4 12z" fill="#fff"/></svg>
+      devsweep
+    </a>
+    <div class="links">
+      <a href="#features" class="hide-sm">Features</a>
+      <a href="#cleans" class="hide-sm">What it cleans</a>
+      <a href="#usage">Usage</a>
+      <a href="https://github.com/jalajcodes/devsweep">GitHub</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <span class="pill">Free and open source · macOS</span>
+    <h1>Get back the <em>100&nbsp;GB</em><br>your dev tools hoard.</h1>
+    <p class="lede">devsweep finds what Xcode, Android Studio, Docker and package managers leave on your Mac. It tells you what each item is and deletes only what you pick.</p>
+
+    <div class="install" id="install">
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-cmd="npx devsweep" data-note="Runs the latest version without installing. Needs Node.js 18.15 or later.">npx</button>
+        <button role="tab" aria-selected="false" data-cmd="brew install jalajcodes/tap/devsweep" data-note="Installs Node.js too, if you don't have it.">Homebrew</button>
+        <button role="tab" aria-selected="false" data-cmd="npm install -g devsweep" data-note="Then run devsweep.">npm</button>
+        <button role="tab" aria-selected="false" data-cmd="yarn global add devsweep" data-note="Or run once with: yarn dlx devsweep">yarn</button>
+        <button role="tab" aria-selected="false" data-cmd="curl -fsSL https://jalajcodes.github.io/devsweep/install.sh | bash" data-note="Installs to ~/.local/bin. Needs Node.js 18.15 or later.">curl</button>
+      </div>
+      <div class="cmd"><code id="cmd">npx devsweep</code><button class="copy" id="copy">Copy</button></div>
+      <p class="note" id="note">Runs the latest version without installing. Needs Node.js 18.15 or later.</p>
+    </div>
+
+    <div class="terminal" aria-label="Example of the devsweep checklist with invented data">
+      <div class="bar"><i></i><i></i><i></i></div>
+<pre><span class="t-b">devsweep</span><span class="t-dim">  pick what to delete</span>
+
+<span class="t-c t-b">Caches</span>
+<span class="t-focus"><span class="t-c">❯</span> <span class="t-g">◉</span> <span class="t-b"> 14.2 GB</span>  <span class="t-g">safe  </span>  <span class="t-b">macOS Aerial wallpaper videos</span></span>
+  <span class="t-g">◉</span> <span class="t-b"> 10.4 GB</span>  <span class="t-g">safe  </span>  Yarn cache
+  <span class="t-g">◉</span> <span class="t-b">  9.8 GB</span>  <span class="t-g">safe  </span>  Xcode DerivedData
+  <span class="t-g">◉</span> <span class="t-b">  7.1 GB</span>  <span class="t-g">safe  </span>  Gradle caches
+<span class="t-c t-b">Xcode and simulators</span>
+  <span class="t-dim">○</span> <span class="t-b"> 19.3 GB</span>  <span class="t-y">review</span>  iOS 18.6 simulator runtime (22G86)<span class="t-dim">  last used 4 months ago</span>
+  <span class="t-dim">○</span> <span class="t-b"> 10.6 GB</span>  <span class="t-y">review</span>  iOS 26.5 simulator runtime (23F77)<span class="t-dim">  newest</span>
+<span class="t-c t-b">Android</span>
+  <span class="t-dim">○</span> <span class="t-b">  2.9 GB</span>  <span class="t-y">review</span>  Android NDK 23.1.7779620<span class="t-dim">  not pinned in scanned projects</span>
+  <span class="t-dim">○</span> <span class="t-b">  2.4 GB</span>  <span class="t-y">review</span>  Android NDK 27.0.12077973<span class="t-dim">  pinned by shop-app</span>
+  <span class="t-dim">○</span> <span class="t-b">  4.2 GB</span>  <span class="t-y">review</span>  Android system image android-34<span class="t-dim">  no emulator uses it</span>
+<span class="t-c t-b">Containers</span>
+  <span class="t-dim">○</span> <span class="t-b"> 17.6 GB</span>  <span class="t-y">review</span>  Colima VM "default"<span class="t-dim">  stopped</span>
+<span class="t-dim">────────────────────────────────────────────────────────────────────</span>
+  Downloaded screen saver and wallpaper videos. macOS downloads them
+  again while an Aerial wallpaper or screen saver is on.
+ <span class="t-b">4 selected, 41.5 GB</span>
+<span class="t-dim"> ↑↓ move  space toggle  s safe only  a all  n none  enter continue  q quit</span></pre>
+    </div>
+  </header>
+
+  <section id="features">
+    <h2>Built to be safe on a work machine</h2>
+    <p class="sub">Generic cleaners guess. devsweep knows what developer tools store, and it checks whether you still use each item before it offers to delete it.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></div>
+        <h3>Safe and review, never mixed</h3>
+        <p>Caches that rebuild themselves are marked safe and preselected. Anything you might still want is marked review, and you pick it yourself.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+        <h3>Knows what you still use</h3>
+        <p>It reads <code>ndkVersion</code> from your Gradle files, checks which system images your emulators boot, and flags the newest simulator runtime.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+        <h3>Explains every item</h3>
+        <p>Each line says what the item is and what happens after you delete it, such as "Xcode rebuilds them on the next build".</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+        <h3>No sudo, no surprises</h3>
+        <p>devsweep never asks for your password. It deletes only inside your home folder and Android SDK, and it uses each tool's own delete command where one exists.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></div>
+        <h3>Fast</h3>
+        <p>A full scan, including every <code>node_modules</code> folder in your projects, typically takes a few seconds.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 17 6-6-6-6M12 19h8"/></svg></div>
+        <h3>Scriptable</h3>
+        <p><code>devsweep scan --json</code> for reports, <code>devsweep clean --safe --yes</code> for a cron job, and <code>--dry-run</code> to see before you delete.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="cleans">
+    <h2>What it cleans</h2>
+    <p class="sub">devsweep lists only what exists on your Mac and skips anything empty.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Item</th><th>Marked</th><th>How it comes back</th></tr></thead>
+      <tbody>
+        <tr><td>Xcode DerivedData, simulator caches</td><td><span class="badge safe">safe</span></td><td>Xcode rebuilds them on the next build</td></tr>
+        <tr><td>npm, Yarn, pnpm, Bun, pip, Go, CocoaPods, Homebrew and Gradle caches</td><td><span class="badge safe">safe</span></td><td>The next install downloads what it needs</td></tr>
+        <tr><td>macOS Aerial wallpaper videos</td><td><span class="badge safe">safe</span></td><td>macOS downloads them while an Aerial wallpaper is on</td></tr>
+        <tr><td>Simulators with no installed runtime</td><td><span class="badge safe">safe</span></td><td>Nothing can boot them</td></tr>
+        <tr><td>iOS, watchOS, tvOS and visionOS simulator runtimes</td><td><span class="badge review">review</span></td><td>Xcode &gt; Settings &gt; Components</td></tr>
+        <tr><td>iOS device symbols (DeviceSupport)</td><td><span class="badge review">review</span></td><td>Xcode copies them when the device connects</td></tr>
+        <tr><td>Android NDK versions and system images</td><td><span class="badge review">review</span></td><td>Gradle or the SDK Manager installs them again</td></tr>
+        <tr><td>Android emulators</td><td><span class="badge review">review</span></td><td>Create a new one in Device Manager</td></tr>
+        <tr><td>Docker images, stopped containers, build cache</td><td><span class="badge review">review</span></td><td>The next pull or build. Volumes are kept</td></tr>
+        <tr><td>Colima VMs</td><td><span class="badge review">review</span></td><td><code>colima start</code> creates a fresh one</td></tr>
+        <tr><td>Ollama models</td><td><span class="badge review">review</span></td><td><code>ollama pull</code></td></tr>
+        <tr><td><code>node_modules</code> in your projects</td><td><span class="badge review">review</span></td><td>Your package manager's install command</td></tr>
+        <tr><td>Xcode Archives, <code>~/.cache</code>, Playwright browsers</td><td><span class="badge review">review</span></td><td>Archives don't come back. Keep the ones you need for crash reports</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section id="usage" class="usage">
+    <h2>Usage</h2>
+    <p class="sub">Run it with no arguments for the checklist. Every command shows the list and asks before it deletes anything, unless you pass <code>--yes</code>.</p>
+<pre><span class="c"># Scan, tick items in a checklist, confirm, delete</span>
+devsweep
+
+<span class="c"># See what's there and delete nothing</span>
+devsweep scan
+devsweep scan --json
+
+<span class="c"># Delete every safe cache</span>
+devsweep clean --safe
+
+<span class="c"># Delete by id. A trailing * matches a group</span>
+devsweep clean xcode-derived-data 'ndk:*' --dry-run
+
+<span class="c"># Look for node_modules and NDK pins in your own folders</span>
+devsweep --projects ~/work --projects ~/oss</pre>
+  </section>
+
+  <section id="faq">
+    <h2>Questions</h2>
+    <details>
+      <summary>Will this break my projects?</summary>
+      <p>Safe items are caches that their tools rebuild on demand, so the cost is a slower first build or install. Review items are never preselected. devsweep marks the ones it thinks you still use, such as an NDK that a project pins or an image that an emulator boots.</p>
+    </details>
+    <details>
+      <summary>Why doesn't free space go up by the full amount right away?</summary>
+      <p>macOS deletes simulator runtimes in the background and APFS can hold space in local snapshots for a while. devsweep prints free space before and after. The rest usually shows up within a few minutes.</p>
+    </details>
+    <details>
+      <summary>Does it work on Linux or Windows?</summary>
+      <p>Not yet. Most of what it looks for is specific to macOS. It runs on other systems but finds little.</p>
+    </details>
+    <details>
+      <summary>Does it send any data anywhere?</summary>
+      <p>No. devsweep has no dependencies, no telemetry and no network calls. The curl installer downloads the release from GitHub, and that is the only request.</p>
+    </details>
+    <details>
+      <summary>How do I uninstall it?</summary>
+      <p><code>brew uninstall devsweep</code>, <code>npm uninstall -g devsweep</code>, <code>yarn global remove devsweep</code>, or <code>curl -fsSL https://jalajcodes.github.io/devsweep/install.sh | bash -s -- --uninstall</code>.</p>
+    </details>
+  </section>
+
+  <footer>
+    <span>MIT licensed. Made by <a href="https://github.com/jalajcodes">@jalajcodes</a>.</span>
+    <span><a href="https://github.com/jalajcodes/devsweep">Source</a> · <a href="https://github.com/jalajcodes/devsweep/issues">Report an issue</a> · <a href="https://www.npmjs.com/package/devsweep">npm</a></span>
+  </footer>
+</div>
+
+<script>
+  const tabs = document.querySelectorAll('.tabs button');
+  const cmd = document.getElementById('cmd');
+  const note = document.getElementById('note');
+  const copy = document.getElementById('copy');
+  tabs.forEach((tab) => tab.addEventListener('click', () => {
+    tabs.forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+    cmd.textContent = tab.dataset.cmd;
+    note.textContent = tab.dataset.note;
+    copy.textContent = 'Copy';
+  }));
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(cmd.textContent);
+      copy.textContent = 'Copied';
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(cmd);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      copy.textContent = 'Press ⌘C';
+    }
+    setTimeout(() => (copy.textContent = 'Copy'), 1800);
+  });
+</script>
+</body>
+</html>

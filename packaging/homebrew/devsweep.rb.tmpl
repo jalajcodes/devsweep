@@ -1,0 +1,19 @@
+class Devsweep < Formula
+  desc "Find and delete the space that developer tools use on your Mac"
+  homepage "https://jalajcodes.github.io/devsweep/"
+  url "https://github.com/jalajcodes/devsweep/archive/refs/tags/v__VERSION__.tar.gz"
+  sha256 "__SHA256__"
+  license "MIT"
+
+  depends_on :macos
+  depends_on "node"
+
+  def install
+    libexec.install "bin", "src", "package.json"
+    (bin/"devsweep").write_env_script libexec/"bin/devsweep.js", PATH: "#{Formula["node"].opt_bin}:$PATH"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/devsweep --version")
+  end
+end

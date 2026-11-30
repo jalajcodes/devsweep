@@ -1,0 +1,45 @@
+{
+  "name": "devsweep",
+  "version": "0.1.0",
+  "description": "Find and delete the gigabytes that Xcode, Android Studio, Docker and package managers leave on your Mac.",
+  "type": "module",
+  "bin": {
+    "devsweep": "bin/devsweep.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "node bin/devsweep.js"
+  },
+  "engines": {
+    "node": ">=18.15"
+  },
+  "os": [
+    "darwin"
+  ],
+  "keywords": [
+    "disk",
+    "cleanup",
+    "macos",
+    "xcode",
+    "android",
+    "simulator",
+    "cache",
+    "cli"
+  ],
+  "author": "Jalaj (https://github.com/jalajcodes)",
+  "license": "MIT",
+  "homepage": "https://jalajcodes.github.io/devsweep/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jalajcodes/devsweep.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jalajcodes/devsweep/issues"
+  }
+}
