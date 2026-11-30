@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs devsweep into ~/.local without npm or Homebrew.
 #
-#   curl -fsSL https://jalajcodes.github.io/devsweep/install.sh | bash
+#   curl -fsSL https://devsweep.jalaj.fyi/install.sh | bash
 #
 # Environment:
 #   DEVSWEEP_VERSION  tag to install, such as v0.1.0 (default: latest release)

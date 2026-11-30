@@ -14,7 +14,8 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.js",
-    "start": "node bin/devsweep.js"
+    "start": "node bin/devsweep.js",
+    "deploy:site": "cp install.sh site/install.sh && npx -y wrangler@4 deploy"
   },
   "engines": {
     "node": ">=18.15"
@@ -34,7 +35,7 @@
   ],
   "author": "Jalaj (https://github.com/jalajcodes)",
   "license": "MIT",
-  "homepage": "https://jalajcodes.github.io/devsweep/",
+  "homepage": "https://devsweep.jalaj.fyi/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jalajcodes/devsweep.git"

@@ -30,7 +30,7 @@ ${c.bold('Safety')}
   things you might still want, so devsweep never preselects them. devsweep
   never uses sudo and only deletes inside your home folder or Android SDK.
 
-https://jalajcodes.github.io/devsweep/
+https://devsweep.jalaj.fyi/
 `;
 
 export function parseArgs(argv) {

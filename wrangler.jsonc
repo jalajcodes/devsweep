@@ -1,0 +1,12 @@
+{
+  // Serves the landing page and install.sh at https://devsweep.jalaj.fyi.
+  // Deploy with: npm run deploy:site
+  "name": "devsweep-site",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./site",
+    "not_found_handling": "none"
+  },
+  "workers_dev": false,
+  "routes": [{ "pattern": "devsweep.jalaj.fyi", "custom_domain": true }]
+}

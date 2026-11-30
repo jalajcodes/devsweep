@@ -2,7 +2,7 @@
 
 devsweep finds the gigabytes that Xcode, Android Studio, Docker and package managers leave on your Mac. It tells you what each item is, and it deletes only what you pick.
 
-**Landing page:** https://jalajcodes.github.io/devsweep/
+**Landing page:** https://devsweep.jalaj.fyi/
 
 ```
 devsweep  pick what to delete
@@ -30,7 +30,7 @@ npx devsweep                                   # run without installing
 brew install jalajcodes/tap/devsweep           # Homebrew
 npm install -g devsweep                        # npm
 yarn global add devsweep                       # Yarn
-curl -fsSL https://jalajcodes.github.io/devsweep/install.sh | bash   # no package manager
+curl -fsSL https://devsweep.jalaj.fyi/install.sh | bash   # no package manager
 ```
 
 ## Use
