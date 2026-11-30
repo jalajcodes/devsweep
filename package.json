@@ -1,6 +1,6 @@
 {
   "name": "@jalajcodes/devsweep",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Find and delete the gigabytes that Xcode, Android Studio, Docker and package managers leave on your Mac.",
   "type": "module",
   "bin": {
