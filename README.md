@@ -79,6 +79,8 @@ Each kind of item is one finder function in [`src/targets.js`](src/targets.js). 
 
 To release, bump `version` in `package.json`, commit, and push a tag such as `v0.2.0`. The [release workflow](.github/workflows/release.yml) creates the GitHub release, publishes to npm through npm trusted publishing (no token needed), and updates the Homebrew tap if the `TAP_GITHUB_TOKEN` secret exists.
 
+The landing page at https://devsweep.jalaj.fyi deploys on its own when a push to `main` changes `site/`, `install.sh` or `wrangler.jsonc`. The [deploy workflow](.github/workflows/deploy-site.yml) needs the `CLOUDFLARE_API_TOKEN` secret. To deploy from your machine, run `npm run deploy:site`.
+
 ## License
 
 MIT
