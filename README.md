@@ -77,7 +77,7 @@ node bin/devsweep.js scan
 
 Each kind of item is one finder function in [`src/targets.js`](src/targets.js). The tests in [`test/`](test) build a fake home folder and run the real scanner and CLI against it.
 
-To release, bump `version` in `package.json`, commit, and push a tag such as `v0.2.0`. The [release workflow](.github/workflows/release.yml) creates the GitHub release, publishes to npm if the `NPM_TOKEN` secret exists, and updates the Homebrew tap if the `TAP_GITHUB_TOKEN` secret exists.
+To release, bump `version` in `package.json`, commit, and push a tag such as `v0.2.0`. The [release workflow](.github/workflows/release.yml) creates the GitHub release, publishes to npm through npm trusted publishing (no token needed), and updates the Homebrew tap if the `TAP_GITHUB_TOKEN` secret exists.
 
 ## License
 

@@ -2,7 +2,8 @@ name: Release
 
 # Push a tag such as v0.2.0 after bumping package.json. This workflow creates the
 # GitHub release, publishes to npm, and updates the Homebrew tap.
-# Secrets: NPM_TOKEN (npm automation token), TAP_GITHUB_TOKEN (can push to jalajcodes/homebrew-tap).
+# npm publishing uses npm trusted publishing (GitHub OIDC), so no npm token is stored.
+# Secret: TAP_GITHUB_TOKEN (can push to jalajcodes/homebrew-tap).
 
 on:
   push:
@@ -16,7 +17,6 @@ jobs:
   release:
     runs-on: macos-latest
     env:
-      HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
       HAS_TAP_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
@@ -35,10 +35,15 @@ jobs:
         run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
 
       - name: Publish to npm
-        if: env.HAS_NPM_TOKEN == 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --provenance --access public
+        # Trusted publishing needs npm 11.5.1 or later. Skips a version that npm already has.
+        run: |
+          npm install -g npm@latest
+          version="${GITHUB_REF_NAME#v}"
+          if npm view "devsweep@$version" version >/dev/null 2>&1; then
+            echo "devsweep@$version is already on npm"
+          else
+            npm publish --access public
+          fi
 
       - name: Update the Homebrew tap
         if: env.HAS_TAP_TOKEN == 'true'
