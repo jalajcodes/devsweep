@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { cleanItem } from '../src/clean.js';
+import { cleanItem, goesToTrash, trashRunDir } from '../src/clean.js';
 import { exists } from '../src/util.js';
 import { context, fakeExec, makeFiles, tempHome } from './helpers.js';
 
@@ -54,4 +54,49 @@ test('command items run the owning tool and report its error', async () => {
 
   assert.deepEqual(await cleanItem({ command: ['xcrun', 'simctl', 'runtime', 'delete', 'GOOD'] }, ctx), { ok: true });
   assert.deepEqual(await cleanItem({ command: ['xcrun', 'simctl', 'runtime', 'delete', 'BAD'] }, ctx), { ok: false, error: 'Runtime is in use' });
+});
+
+test('trash moves a folder and the contents of another into one folder per item', async () => {
+  const home = await tempHome();
+  await makeFiles(home, { 'sdk/ndk/23.1/a.bin': 10, '.m2/repository/org/x.jar': 10, '.m2/repository/com/y.jar': 10 });
+  const trashDir = trashRunDir(home, new Date(2026, 10, 30, 15, 4, 5));
+  assert.equal(trashDir, join(home, '.Trash', 'devsweep 2026-11-30 15.04.05'));
+  const ctx = context(home);
+
+  assert.deepEqual(await cleanItem({ title: 'Android NDK 23.1', paths: [join(home, 'sdk/ndk/23.1')], mode: 'dir' }, ctx, { trashDir }), { ok: true });
+  assert.deepEqual(await cleanItem({ title: 'Maven local repository', paths: [join(home, '.m2/repository')], mode: 'contents' }, ctx, { trashDir }), { ok: true });
+
+  assert.equal(await exists(join(home, 'sdk/ndk/23.1')), false);
+  assert.equal(await exists(join(trashDir, 'Android NDK 23.1/23.1/a.bin')), true);
+  assert.deepEqual(await readdir(join(home, '.m2/repository')), [], 'contents mode keeps the folder itself');
+  assert.deepEqual((await readdir(join(trashDir, 'Maven local repository'))).sort(), ['com', 'org']);
+});
+
+test('trash keeps both items when two paths share a name', async () => {
+  const home = await tempHome();
+  await makeFiles(home, { 'a/node_modules/x.js': 10, 'b/node_modules/y.js': 10 });
+  const trashDir = join(home, '.Trash/devsweep test');
+  const item = { title: 'two/node_modules', paths: [join(home, 'a/node_modules'), join(home, 'b/node_modules')], mode: 'dir' };
+  assert.deepEqual(await cleanItem(item, context(home), { trashDir }), { ok: true });
+  assert.deepEqual((await readdir(join(trashDir, 'two-node_modules'))).sort(), ['node_modules', 'node_modules 2']);
+});
+
+test('only review items that devsweep removes itself go to the Trash', () => {
+  assert.equal(goesToTrash({ safety: 'review', paths: ['/x'] }), true);
+  assert.equal(goesToTrash({ safety: 'review', paths: ['/x'] }, { noTrash: true }), false);
+  assert.equal(goesToTrash({ safety: 'safe', paths: ['/x'] }), false);
+  assert.equal(goesToTrash({ safety: 'review', command: ['docker', 'system', 'prune', '-af'] }), false);
+});
+
+test('refuses an item while its busy check reports the owning app is running', async () => {
+  const home = await tempHome();
+  await makeFiles(home, { 'Docker.raw': 10 });
+  const item = { title: 'disk', paths: [join(home, 'Docker.raw')], mode: 'dir', busyIf: [['pgrep', '-x', 'com.docker.backend']], busyMessage: 'Docker Desktop is running.' };
+
+  const running = await cleanItem(item, context(home, { exec: fakeExec({ 'pgrep -x com.docker.backend': '123' }) }));
+  assert.deepEqual(running, { ok: false, error: 'Docker Desktop is running.' });
+  assert.equal(await exists(join(home, 'Docker.raw')), true);
+
+  assert.deepEqual(await cleanItem(item, context(home)), { ok: true });
+  assert.equal(await exists(join(home, 'Docker.raw')), false);
 });

@@ -16,6 +16,9 @@ async function setup() {
     'Library/Developer/Xcode/DerivedData/App/Build/x.o': 200_000,
     '.gradle/caches/modules/x.jar': 100_000,
     '.cache/tool/blob': 100_000,
+    'Library/Android/sdk/ndk/23.1.7779620/source.properties': 100_000,
+    'Library/Android/sdk/ndk/25.1.8937393/source.properties': 100_000,
+    'tmp/metro-abc/cache.bin': 50_000,
     'stubs/xcrun': '#!/bin/sh\nexit 1\n',
     'stubs/docker': '#!/bin/sh\nexit 1\n',
     'stubs/colima': '#!/bin/sh\nexit 1\n',
@@ -24,7 +27,7 @@ async function setup() {
   for (const tool of ['xcrun', 'docker', 'colima', 'ollama']) await chmod(join(home, 'stubs', tool), 0o755);
   const run = (args) =>
     new Promise((done) => {
-      execFile(process.execPath, [BIN, ...args, '--no-projects'], { env: { HOME: home, PATH: `${join(home, 'stubs')}:/usr/bin:/bin`, NO_COLOR: '1' } }, (error, stdout, stderr) =>
+      execFile(process.execPath, [BIN, ...args, '--no-projects'], { env: { HOME: home, TMPDIR: join(home, 'tmp'), PATH: `${join(home, 'stubs')}:/usr/bin:/bin`, NO_COLOR: '1' } }, (error, stdout, stderr) =>
         done({ code: error ? error.code : 0, stdout, stderr }),
       );
     });
@@ -75,4 +78,30 @@ test('unknown options exit with a usage error', async () => {
   const { code, stderr } = await run(['--frobnicate']);
   assert.equal(code, 2);
   assert.match(stderr, /unknown option --frobnicate/);
+});
+
+test('review items go to a devsweep folder in the Trash, and --no-trash deletes them', async () => {
+  const { home, run } = await setup();
+  const first = await run(['clean', 'ndk:23.1.7779620', '--yes']);
+  assert.equal(first.code, 0, first.stdout + first.stderr);
+  assert.match(first.stdout, /will go to the Trash/);
+  assert.match(first.stdout, /is in the Trash/);
+  assert.equal(await exists(join(home, 'Library/Android/sdk/ndk/23.1.7779620')), false);
+  const [runDir] = (await readdir(join(home, '.Trash'))).filter((n) => n.startsWith('devsweep '));
+  assert.ok(runDir, 'a devsweep folder exists in the Trash');
+  assert.equal(await exists(join(home, '.Trash', runDir, 'Android NDK 23.1.7779620', '23.1.7779620', 'source.properties')), true);
+
+  const second = await run(['clean', 'ndk:25.1.8937393', '--yes', '--no-trash']);
+  assert.equal(second.code, 0, second.stdout + second.stderr);
+  assert.doesNotMatch(second.stdout, /Trash/);
+  assert.equal(await exists(join(home, 'Library/Android/sdk/ndk/25.1.8937393')), false);
+  assert.deepEqual((await readdir(join(home, '.Trash', runDir))).sort(), ['Android NDK 23.1.7779620']);
+});
+
+test('safe items are deleted, not trashed, including Metro caches in TMPDIR', async () => {
+  const { home, run } = await setup();
+  const { code, stdout } = await run(['clean', '--safe', '--yes']);
+  assert.equal(code, 0, stdout);
+  assert.equal(await exists(join(home, 'tmp/metro-abc')), false);
+  assert.equal(await exists(join(home, '.Trash')), false);
 });

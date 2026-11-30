@@ -1,4 +1,5 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { ageLabel, compareVersions, daysAgo, isDir, mtime, parseSize, subdirs } from './util.js';
 
@@ -33,12 +34,17 @@ const CACHES = [
   ['pip-cache', 'pip cache', 'Library/Caches/pip', 'Downloaded Python wheels. The next install downloads what it needs.'],
   ['go-build-cache', 'Go build cache', 'Library/Caches/go-build', 'Compiled Go packages. The next build recompiles them.'],
   ['cypress-cache', 'Cypress binaries', 'Library/Caches/Cypress', 'Cypress app downloads. The next `cypress install` downloads the version a project needs.'],
+  ['jetbrains-caches', 'JetBrains IDE caches', 'Library/Caches/JetBrains', 'Indexes and caches of IntelliJ IDEA, WebStorm and other JetBrains IDEs. The IDE indexes a project again when you open it.'],
+  ['cargo-registry', 'Cargo registry', '.cargo/registry', 'Downloaded Rust crates and the registry index. Cargo downloads what a build needs again.'],
+  ['cargo-git', 'Cargo git checkouts', '.cargo/git', 'Git dependencies that Cargo checked out. Cargo fetches them again on the next build.'],
 ];
 
 const REVIEW_DIRS = [
   ['xcode-archives', 'Xcode Archives', 'Library/Developer/Xcode/Archives', 'Archived app builds with their debug symbols. Keep them if you symbolicate crash reports from shipped versions.'],
   ['xdg-cache', 'Tool caches in ~/.cache', '.cache', 'Caches of command-line tools. It can hold large model downloads, such as Hugging Face models, that take long to fetch again.'],
   ['playwright-browsers', 'Playwright browsers', 'Library/Caches/ms-playwright', 'Browser builds for Playwright. Run `npx playwright install` to get them back.'],
+  ['maven-repo', 'Maven local repository', '.m2/repository', 'Downloaded Java dependencies. It also holds what you installed with `mvn install`, which you would need to build again.'],
+  ['cocoapods-repos', 'CocoaPods spec repos', '.cocoapods/repos', 'Git clones of pod spec repositories. CocoaPods now uses its CDN by default. A Podfile that names a spec repo clones it again on the next `pod install`.'],
 ];
 
 export async function cacheItems(ctx) {
@@ -50,6 +56,95 @@ export async function cacheItems(ctx) {
   for (const [id, title, rel, why] of REVIEW_DIRS) {
     const path = join(ctx.home, rel);
     if (await isDir(path)) items.push({ id, group: 'Caches', title, why, safety: 'review', paths: [path], mode: 'contents' });
+  }
+  for (const item of [...(await pubCacheItems(ctx)), ...(await androidStudioCacheItems(ctx)), ...(await metroCacheItems(ctx))]) items.push(item);
+  return items;
+}
+
+// Dart and Flutter keep downloads in hosted/ and git/. Packages from `dart pub global activate` live in bin/ and global_packages/, which stay.
+async function pubCacheItems(ctx) {
+  const root = ctx.env.PUB_CACHE || join(ctx.home, '.pub-cache');
+  const paths = [join(root, 'hosted'), join(root, 'git')];
+  const found = [];
+  for (const p of paths) if (await isDir(p)) found.push(p);
+  if (!found.length) return [];
+  return [{ id: 'pub-cache', group: 'Caches', title: 'Dart and Flutter package cache', why: 'Packages that `flutter pub get` and `dart pub get` downloaded. The next `pub get` downloads them again.', safety: 'safe', paths: found, mode: 'contents', allowRoot: root }];
+}
+
+async function androidStudioCacheItems(ctx) {
+  const root = join(ctx.home, 'Library/Caches/Google');
+  const dirs = (await subdirs(root)).filter((n) => n.startsWith('AndroidStudio'));
+  if (!dirs.length) return [];
+  return [{ id: 'android-studio-caches', group: 'Caches', title: 'Android Studio caches', why: 'Indexes and caches of every Android Studio version you have run. Android Studio indexes a project again when you open it.', safety: 'safe', paths: dirs.map((d) => join(root, d)), mode: 'dir' }];
+}
+
+// React Native's Metro bundler keeps its caches in the temporary folder. Metro rebuilds them on the next start.
+async function metroCacheItems(ctx) {
+  const tmp = ctx.tmp ?? tmpdir();
+  const dirs = (await subdirs(tmp)).filter((n) => n.startsWith('metro-') || n.startsWith('haste-map-'));
+  if (!dirs.length) return [];
+  return [{ id: 'metro-cache', group: 'Caches', title: 'Metro bundler caches', why: 'Transform caches of the React Native bundler. Metro rebuilds them on the next start, which takes longer once.', safety: 'safe', paths: dirs.map((d) => join(tmp, d)), mode: 'dir', allowRoot: tmp }];
+}
+
+// `brew cleanup` removes formula and cask versions that a newer version replaced.
+export async function homebrewItems(ctx) {
+  const result = await ctx.exec('brew', ['cleanup', '--dry-run'], { timeout: 120000 });
+  if (!result.ok) return [];
+  let bytes = 0;
+  let count = 0;
+  for (const line of result.stdout.split('\n')) {
+    const m = /^Would remove: (\S.*?) \((?:[\d,]+ files?, )?([\d.]+\s*[KMGT]?B)\)\s*$/.exec(line);
+    if (!m || !/\/(Cellar|Caskroom)\//.test(m[1])) continue;
+    bytes += parseSize(m[2]);
+    count++;
+  }
+  if (!bytes) return [];
+  return [
+    {
+      id: 'homebrew-old-versions',
+      group: 'Caches',
+      title: `Old Homebrew versions (${count})`,
+      why: 'Formula and cask versions that a newer version replaced. Runs `brew cleanup`, which also removes downloads older than 120 days.',
+      safety: 'safe',
+      command: ['brew', 'cleanup'],
+      bytes,
+    },
+  ];
+}
+
+// Xcode apps in /Applications, such as Xcode-16.4.app next to Xcode.app. The one `xcode-select` points at is kept.
+export async function xcodeAppItems(ctx) {
+  const apps = ctx.applications ?? '/Applications';
+  let names;
+  try {
+    names = (await readdir(apps)).filter((n) => /^Xcode.*\.app$/.test(n));
+  } catch {
+    return [];
+  }
+  if (names.length < 2) return [];
+  const selected = await ctx.exec('xcode-select', ['-p']);
+  const selectedPath = selected.ok ? selected.stdout.trim() : '';
+  const items = [];
+  for (const name of names) {
+    const path = join(apps, name);
+    let version = '';
+    try {
+      const plist = await readFile(join(path, 'Contents/version.plist'), 'utf8');
+      version = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1] || '';
+    } catch {}
+    const inUse = selectedPath.startsWith(path + '/');
+    items.push({
+      id: `xcode-app:${name}`,
+      group: 'Xcode and simulators',
+      title: `${name.slice(0, -4)}${version ? ` ${version}` : ''}`,
+      why: 'A complete Xcode install. Download it again from the App Store or developer.apple.com if you need it.',
+      safety: 'review',
+      paths: [path],
+      mode: 'dir',
+      hint: inUse ? 'selected with xcode-select' : 'not selected',
+      keep: inUse,
+      allowRoot: apps,
+    });
   }
   return items;
 }
@@ -261,6 +356,33 @@ export async function dockerItems(ctx) {
       command: ['docker', 'system', 'prune', '-af'],
       bytes,
       hint: 'reclaimable now',
+    },
+  ];
+}
+
+// Docker Desktop keeps every image, container and volume in one disk image. Deleting it resets Docker Desktop.
+export async function dockerDesktopItems(ctx) {
+  const path = join(ctx.home, 'Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw');
+  try {
+    if (!(await stat(path)).isFile()) return [];
+  } catch {
+    return [];
+  }
+  return [
+    {
+      id: 'docker-desktop-disk',
+      group: 'Containers',
+      title: 'Docker Desktop disk image',
+      why: 'Holds every Docker Desktop image, container and volume, including database data in volumes. Docker Desktop creates an empty disk on its next start.',
+      safety: 'review',
+      paths: [path],
+      mode: 'dir',
+      hint: 'quit Docker Desktop first',
+      busyIf: [
+        ['pgrep', '-x', 'com.docker.backend'],
+        ['pgrep', '-x', 'Docker Desktop'],
+      ],
+      busyMessage: 'Docker Desktop is running. Quit it, then run devsweep again.',
     },
   ];
 }

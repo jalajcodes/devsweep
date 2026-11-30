@@ -33,5 +33,5 @@ export function fakeExec(responses = {}) {
 }
 
 export function context(home, overrides = {}) {
-  return { home, env: {}, exec: fakeExec(), now: Date.parse('2026-11-30T00:00:00Z'), projectRoots: [], ...overrides };
+  return { home, env: {}, exec: fakeExec(), now: Date.parse('2026-11-30T00:00:00Z'), projectRoots: [], tmp: `${home}/tmp`, applications: `${home}/Applications`, ...overrides };
 }

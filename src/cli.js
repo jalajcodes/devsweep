@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanItem } from './clean.js';
+import { cleanItem, goesToTrash, trashRunDir } from './clean.js';
 import { makeContext, scan, selectByIds } from './scan.js';
 import { confirm, itemLine, pick, selectedTotal, spinner } from './ui.js';
 import { c, formatBytes, freeBytes } from './util.js';
@@ -19,6 +19,7 @@ ${c.bold('Usage')}
 ${c.bold('Options')}
   -y, --yes          do not ask before deleting
   --dry-run          show what would be deleted and delete nothing
+  --no-trash         delete review items instead of moving them to the Trash
   --projects <dir>   look for node_modules and NDK pins in <dir> (repeatable)
   --no-projects      skip the project scan
   --json             print the scan as JSON
@@ -27,14 +28,16 @@ ${c.bold('Options')}
 
 ${c.bold('Safety')}
   "safe" items are caches that tools rebuild on demand. "review" items are
-  things you might still want, so devsweep never preselects them. devsweep
-  never uses sudo and only deletes inside your home folder or Android SDK.
+  things you might still want, so devsweep never preselects them, and it
+  moves the ones it removes itself to the Trash. devsweep never uses sudo and
+  only deletes inside your home folder and the few folders it names, such as
+  your Android SDK.
 
 https://devsweep.jalaj.fyi/
 `;
 
 export function parseArgs(argv) {
-  const opts = { command: null, ids: [], yes: false, dryRun: false, json: false, safe: false, projects: [], noProjects: false };
+  const opts = { command: null, ids: [], yes: false, dryRun: false, json: false, safe: false, projects: [], noProjects: false, noTrash: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-h' || a === '--help') opts.help = true;
@@ -44,6 +47,7 @@ export function parseArgs(argv) {
     else if (a === '--json') opts.json = true;
     else if (a === '--safe') opts.safe = true;
     else if (a === '--no-projects') opts.noProjects = true;
+    else if (a === '--no-trash') opts.noTrash = true;
     else if (a === '--projects') {
       if (!argv[i + 1]) throw new Error('--projects needs a folder');
       opts.projects.push(resolve(argv[++i]));
@@ -74,19 +78,27 @@ function printReport(items, out) {
   out.write(c.dim('Run `devsweep` to pick items, or `devsweep clean --safe` to delete the safe ones.\n'));
 }
 
-async function runCleanup(chosen, ctx, { dryRun, out }) {
+async function runCleanup(chosen, ctx, { dryRun, noTrash, out }) {
   if (dryRun) {
     out.write(c.bold('\nDry run. devsweep would delete:\n'));
-    for (const item of chosen) out.write(`  ${formatBytes(item.bytes).padStart(8)}  ${item.title}  ${c.dim(item.command ? item.command.join(' ') : item.paths.join(', '))}\n`);
+    for (const item of chosen) {
+      const how = item.command ? item.command.join(' ') : `${goesToTrash(item, { noTrash }) ? 'to Trash: ' : ''}${item.paths.join(', ')}`;
+      out.write(`  ${formatBytes(item.bytes).padStart(8)}  ${item.title}  ${c.dim(how)}\n`);
+    }
     return 0;
   }
   const before = await freeBytes(ctx.home);
+  const trashDir = trashRunDir(ctx.home);
   let failed = 0;
+  let trashed = 0;
   for (const item of chosen) {
+    const toTrash = goesToTrash(item, { noTrash });
     out.write(`  ${c.dim('…')} ${item.title}`);
-    const result = await cleanItem(item, ctx);
-    if (result.ok) out.write(`\r\x1b[K  ${c.green('✓')} ${item.title} ${c.dim(formatBytes(item.bytes))}\n`);
-    else {
+    const result = await cleanItem(item, ctx, toTrash ? { trashDir } : {});
+    if (result.ok) {
+      if (toTrash) trashed += item.bytes;
+      out.write(`\r\x1b[K  ${c.green('✓')} ${item.title} ${c.dim(formatBytes(item.bytes) + (toTrash ? ', moved to the Trash' : ''))}\n`);
+    } else {
       failed++;
       out.write(`\r\x1b[K  ${c.red('✗')} ${item.title}\n    ${c.red(result.error)}\n`);
     }
@@ -95,6 +107,10 @@ async function runCleanup(chosen, ctx, { dryRun, out }) {
   if (before !== undefined && after !== undefined) {
     out.write(`\n${c.bold('Free space:')} ${formatBytes(before)} → ${c.green(c.bold(formatBytes(after)))}\n`);
     out.write(c.dim('macOS can take a minute to show all of it, for example while it unmounts a simulator runtime.\n'));
+  }
+  if (trashed) {
+    out.write(`\n${c.yellow(c.bold(`${formatBytes(trashed)} is in the Trash`))}, in the folder "${trashDir.split('/').pop()}".\n`);
+    out.write(c.dim('Empty the Trash to free that space, or drag items back out to keep them.\n'));
   }
   return failed ? 1 : 0;
 }
@@ -152,6 +168,8 @@ export async function main(argv, { out = process.stdout, err = process.stderr, i
   const total = selectedTotal(chosen.map((i) => ({ ...i, selected: true })));
   out.write(c.bold(`\n${total.count} item${total.count === 1 ? '' : 's'}, ${formatBytes(total.bytes)}:\n`));
   for (const item of chosen) out.write(itemLine(item, { width: Math.min(out.columns || 100, 110), checkbox: false }) + '\n');
+  const toTrash = chosen.filter((i) => goesToTrash(i, opts));
+  if (toTrash.length) out.write(c.dim(`\n${toTrash.length} review item${toTrash.length === 1 ? '' : 's'} will go to the Trash. Pass --no-trash to delete ${toTrash.length === 1 ? 'it' : 'them'} instead.\n`));
   out.write('\n');
 
   if (!opts.yes && !opts.dryRun) {
@@ -161,5 +179,5 @@ export async function main(argv, { out = process.stdout, err = process.stderr, i
     }
     if (!(await confirm(c.bold(total.count === 1 ? 'Delete this item?' : `Delete these ${total.count} items?`), { input, output: out }))) return out.write('Nothing deleted.\n'), 0;
   }
-  return runCleanup(chosen, ctx, { dryRun: opts.dryRun, out });
+  return runCleanup(chosen, ctx, { dryRun: opts.dryRun, noTrash: opts.noTrash, out });
 }

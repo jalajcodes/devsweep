@@ -126,3 +126,72 @@ test('parses sizes and versions', () => {
   assert.deepEqual(parseDeviceSupportName('iPhone15,4 26.5 (23F77)'), { model: 'iPhone15,4', version: '26.5' });
   assert.deepEqual(parseDeviceSupportName('16.4 (20E247)'), { model: '', version: '16.4' });
 });
+
+test('finds Rust, Dart, Maven, CocoaPods, JetBrains, Android Studio and Metro caches', async () => {
+  const home = await tempHome();
+  await makeFiles(home, {
+    '.cargo/registry/cache/x.crate': 30_000,
+    '.cargo/git/checkouts/y/z': 30_000,
+    '.pub-cache/hosted/pub.dev/http-1.0/lib.dart': 30_000,
+    '.pub-cache/bin/tool': 'global package, keep',
+    '.m2/repository/org/x.jar': 30_000,
+    '.cocoapods/repos/trunk/Specs/x.json': 30_000,
+    'Library/Caches/JetBrains/IntelliJIdea2026.2/index/x': 30_000,
+    'Library/Caches/Google/AndroidStudio2026.1/caches/x': 30_000,
+    'Library/Caches/Google/Chrome/Default/x': 30_000,
+    'tmp/metro-cache-1/x': 30_000,
+    'tmp/haste-map-abc/x': 30_000,
+    'tmp/unrelated/x': 30_000,
+  });
+  const items = byId(await scan(context(home)));
+
+  for (const id of ['cargo-registry', 'cargo-git', 'pub-cache', 'jetbrains-caches', 'android-studio-caches', 'metro-cache']) assert.equal(items[id]?.safety, 'safe', id);
+  for (const id of ['maven-repo', 'cocoapods-repos']) assert.equal(items[id]?.safety, 'review', id);
+  assert.deepEqual(items['pub-cache'].paths, [join(home, '.pub-cache/hosted')], 'global packages in bin/ are left alone');
+  assert.deepEqual(items['android-studio-caches'].paths, [join(home, 'Library/Caches/Google/AndroidStudio2026.1')], 'Chrome caches are left alone');
+  assert.deepEqual(items['metro-cache'].paths.sort(), [join(home, 'tmp/haste-map-abc'), join(home, 'tmp/metro-cache-1')]);
+});
+
+test('sums old Homebrew versions from a dry run and ignores its download cache', async () => {
+  const home = await tempHome();
+  const dryRun = [
+    'Would remove: /opt/homebrew/Cellar/node/22.1.0 (2,345 files, 80.5MB)',
+    'Would remove: /opt/homebrew/Caskroom/android-studio/2025.1 (1.2GB)',
+    'Would remove: /Users/me/Library/Caches/Homebrew/downloads/abc--wget.bottle.tar.gz (1.5MB)',
+    '==> This operation would free approximately 1.3GB of disk space.',
+  ].join('\n');
+  const items = byId(await scan(context(home, { exec: fakeExec({ 'brew cleanup --dry-run': dryRun }) })));
+
+  assert.equal(items['homebrew-old-versions'].bytes, 1_280_500_000);
+  assert.equal(items['homebrew-old-versions'].title, 'Old Homebrew versions (2)');
+  assert.deepEqual(items['homebrew-old-versions'].command, ['brew', 'cleanup']);
+});
+
+test('offers extra Xcode apps and keeps the one xcode-select points at', async () => {
+  const home = await tempHome();
+  const plist = (v) => `<plist><dict><key>CFBundleShortVersionString</key>\n<string>${v}</string></dict></plist>`;
+  await makeFiles(home, {
+    'Applications/Xcode.app/Contents/version.plist': plist('26.5'),
+    'Applications/Xcode.app/Contents/big': 40_000,
+    'Applications/Xcode-16.4.app/Contents/version.plist': plist('16.4'),
+    'Applications/Xcode-16.4.app/Contents/big': 40_000,
+    'Applications/Other.app/Contents/big': 40_000,
+  });
+  const exec = fakeExec({ 'xcode-select -p': `${home}/Applications/Xcode.app/Contents/Developer\n` });
+  const items = byId(await scan(context(home, { exec })));
+
+  assert.equal(items['xcode-app:Xcode.app'].keep, true);
+  assert.equal(items['xcode-app:Xcode.app'].title, 'Xcode 26.5');
+  assert.equal(items['xcode-app:Xcode-16.4.app'].keep, false);
+  assert.equal(items['xcode-app:Xcode-16.4.app'].hint, 'not selected');
+  assert.equal(items['xcode-app:Other.app'], undefined);
+});
+
+test('lists the Docker Desktop disk image as a review item with a busy check', async () => {
+  const home = await tempHome();
+  await makeFiles(home, { 'Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw': 50_000 });
+  const items = byId(await scan(context(home)));
+
+  assert.equal(items['docker-desktop-disk'].safety, 'review');
+  assert.ok(items['docker-desktop-disk'].busyIf.length > 0);
+});

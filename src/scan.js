@@ -6,7 +6,9 @@ import {
   colimaItems,
   defaultProjectRoots,
   deviceSupportItems,
+  dockerDesktopItems,
   dockerItems,
+  homebrewItems,
   listAvds,
   ndkItems,
   nodeModulesItems,
@@ -15,6 +17,7 @@ import {
   systemImageItems,
   unavailableSimulatorItems,
   walkProjects,
+  xcodeAppItems,
 } from './targets.js';
 import { diskUsage, exec, mapLimit } from './util.js';
 
@@ -37,6 +40,9 @@ export async function scan(ctx, { onProgress = () => {} } = {}) {
     systemImageItems(ctx, avds),
     avdItems(ctx, avds),
     dockerItems(ctx),
+    dockerDesktopItems(ctx),
+    homebrewItems(ctx),
+    xcodeAppItems(ctx),
     colimaItems(ctx),
     ollamaItems(ctx),
     nodeModulesItems(ctx, projects.nodeModules),

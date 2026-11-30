@@ -2,7 +2,7 @@
 
 devsweep finds the gigabytes that Xcode, Android Studio, Docker and package managers leave on your Mac. It tells you what each item is, and it deletes only what you pick.
 
-**Landing page:** https://devsweep.jalaj.fyi/
+**Landing page:** https://devsweep.jalaj.fyi/ · **Why I built it:** [devsweep: finding the 108 GB my dev tools left behind](https://jalaj.fyi/blog/devsweep-finding-108-gb-my-dev-tools-left-behind/)
 
 ```
 devsweep  pick what to delete
@@ -46,7 +46,9 @@ Run `devsweep` with no arguments. It scans your Mac, opens a checklist, and asks
 | `enter` | Continue to the confirmation |
 | `q` | Quit and delete nothing |
 
-Every item is marked **safe** or **review**. A safe item is a cache that its tool rebuilds on demand, so devsweep ticks it for you. A review item is something you might still want, such as a simulator runtime or a `node_modules` folder, so you decide. devsweep also marks what it thinks you still use: the NDK a project pins in `ndkVersion`, the system image an emulator boots, and the newest simulator runtime.
+Every item is marked **safe** or **review**. A safe item is a cache that its tool rebuilds on demand, so devsweep ticks it for you. A review item is something you might still want, such as a simulator runtime or a `node_modules` folder, so you decide. devsweep also marks what it thinks you still use: the NDK a project pins in `ndkVersion`, the system image an emulator boots, the newest simulator runtime, and the Xcode that `xcode-select` points at.
+
+Review items that devsweep removes itself go to the Trash, in a folder named `devsweep` and the date, so you can drag back anything you picked by mistake. Their space comes back when you empty the Trash. Pass `--no-trash` to delete them right away. Safe items, and items that a tool deletes through its own command, are always deleted.
 
 You can also run it without the checklist:
 
@@ -56,13 +58,14 @@ devsweep scan --json              # the same report as JSON
 devsweep clean --safe             # delete every safe item
 devsweep clean 'ndk:*' --dry-run  # show what would be deleted
 devsweep clean xcode-derived-data --yes
+devsweep clean 'node-modules:*' --no-trash --yes  # delete instead of using the Trash
 ```
 
 `devsweep` looks for `node_modules` and NDK pins in `~/projects`, `~/code`, `~/dev`, `~/src`, `~/Developer`, `~/workspace`, `~/repos`, `~/git` and `~/Sites`. If your code lives elsewhere, pass `--projects <dir>` once for each folder.
 
 ## What it never does
 
-devsweep never runs `sudo`, and it deletes files only inside your home folder and your Android SDK. Where a tool has its own delete command, devsweep uses it: `xcrun simctl runtime delete`, `docker system prune -af` (which keeps volumes), `colima delete` and `ollama rm`. It has no dependencies and sends nothing over the network.
+devsweep never runs `sudo`. It deletes files only inside your home folder and a few folders it names: your Android SDK, the temporary folder for Metro caches, and `/Applications` for extra Xcode apps. It refuses to delete the Docker Desktop disk image while Docker Desktop is running. Where a tool has its own delete command, devsweep uses it: `xcrun simctl runtime delete`, `docker system prune -af` (which keeps volumes), `colima delete`, `ollama rm` and `brew cleanup`. It has no dependencies and sends nothing over the network.
 
 It is built for macOS. It runs elsewhere but finds little.
 
