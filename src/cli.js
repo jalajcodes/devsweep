@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { cleanItem, goesToTrash, trashRunDir } from './clean.js';
+import { loadConfig } from './config.js';
 import { makeContext, scan, selectByIds } from './scan.js';
 import { confirm, itemLine, pick, selectedTotal, spinner } from './ui.js';
 import { c, formatBytes, freeBytes } from './util.js';
@@ -15,6 +17,9 @@ ${c.bold('Usage')}
   devsweep scan [--json]       print what devsweep found and delete nothing
   devsweep clean <id>...       delete items by id ("ndk:*" matches every NDK)
   devsweep clean --safe        delete every item marked safe
+  devsweep schedule            show scheduled scan status
+  devsweep schedule --on       schedule a weekly scan (LaunchAgent or systemd)
+  devsweep schedule --off      remove the scheduled scan
 
 ${c.bold('Options')}
   -y, --yes          do not ask before deleting
@@ -22,9 +27,16 @@ ${c.bold('Options')}
   --no-trash         delete review items instead of moving them to the Trash
   --projects <dir>   look for node_modules and NDK pins in <dir> (repeatable)
   --no-projects      skip the project scan
+  --since <days>     only show items unused for at least <days> days
+  --top <n>          show only the <n> biggest items
   --json             print the scan as JSON
   -h, --help         show this help
   -v, --version      show the version
+
+${c.bold('Config')}
+  Put a ~/.devsweeprc file to persist settings:
+    projects=~/work        # extra project directories to scan (repeatable)
+    no-trash=true          # delete instead of trashing review items
 
 ${c.bold('Safety')}
   "safe" items are caches that tools rebuild on demand. "review" items are
@@ -37,7 +49,7 @@ https://devsweep.jalaj.fyi/
 `;
 
 export function parseArgs(argv) {
-  const opts = { command: null, ids: [], yes: false, dryRun: false, json: false, safe: false, projects: [], noProjects: false, noTrash: false };
+  const opts = { command: null, ids: [], yes: false, dryRun: false, json: false, safe: false, projects: [], noProjects: false, noTrash: false, since: undefined, top: undefined };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-h' || a === '--help') opts.help = true;
@@ -48,12 +60,28 @@ export function parseArgs(argv) {
     else if (a === '--safe') opts.safe = true;
     else if (a === '--no-projects') opts.noProjects = true;
     else if (a === '--no-trash') opts.noTrash = true;
-    else if (a === '--projects') {
+    else if (a === '--since' || a === '--stale') {
+      if (!argv[i + 1]) throw new Error(`${a} needs a number of days`);
+      opts.since = parseInt(argv[++i], 10);
+      if (!Number.isFinite(opts.since) || opts.since < 0) throw new Error(`${a} needs a positive number of days`);
+    } else if (a.startsWith('--since=')) {
+      opts.since = parseInt(a.slice(8), 10);
+      if (!Number.isFinite(opts.since) || opts.since < 0) throw new Error('--since needs a positive number of days');
+    } else if (a === '--top') {
+      if (!argv[i + 1]) throw new Error('--top needs a number');
+      opts.top = parseInt(argv[++i], 10);
+      if (!Number.isFinite(opts.top) || opts.top < 1) throw new Error('--top needs a positive number');
+    } else if (a.startsWith('--top=')) {
+      opts.top = parseInt(a.slice(6), 10);
+      if (!Number.isFinite(opts.top) || opts.top < 1) throw new Error('--top needs a positive number');
+    } else if (a === '--projects') {
       if (!argv[i + 1]) throw new Error('--projects needs a folder');
       opts.projects.push(resolve(argv[++i]));
     } else if (a.startsWith('--projects=')) opts.projects.push(resolve(a.slice(11)));
+    else if (a === '--on' && opts.command === 'schedule') opts.scheduleOn = true;
+    else if (a === '--off' && opts.command === 'schedule') opts.scheduleOff = true;
     else if (a.startsWith('-')) throw new Error(`unknown option ${a}`);
-    else if (!opts.command && ['scan', 'clean'].includes(a)) opts.command = a;
+    else if (!opts.command && ['scan', 'clean', 'schedule'].includes(a)) opts.command = a;
     else if (opts.command === 'clean') opts.ids.push(a);
     else throw new Error(`unknown command ${a}`);
   }
@@ -91,11 +119,15 @@ async function runCleanup(chosen, ctx, { dryRun, noTrash, out }) {
   const trashDir = trashRunDir(ctx.home);
   let failed = 0;
   let trashed = 0;
+  let deleted = 0;
+  let deletedBytes = 0;
   for (const item of chosen) {
     const toTrash = goesToTrash(item, { noTrash });
     out.write(`  ${c.dim('…')} ${item.title}`);
     const result = await cleanItem(item, ctx, toTrash ? { trashDir } : {});
     if (result.ok) {
+      deleted++;
+      deletedBytes += item.bytes;
       if (toTrash) trashed += item.bytes;
       out.write(`\r\x1b[K  ${c.green('✓')} ${item.title} ${c.dim(formatBytes(item.bytes) + (toTrash ? ', moved to the Trash' : ''))}\n`);
     } else {
@@ -103,9 +135,10 @@ async function runCleanup(chosen, ctx, { dryRun, noTrash, out }) {
       out.write(`\r\x1b[K  ${c.red('✗')} ${item.title}\n    ${c.red(result.error)}\n`);
     }
   }
+  out.write(`\n${c.green(c.bold(`Freed ${formatBytes(deletedBytes)}`))} across ${deleted} item${deleted === 1 ? '' : 's'}${failed ? `, ${c.red(`${failed} failed`)}` : ''}.\n`);
   const after = await freeBytes(ctx.home);
   if (before !== undefined && after !== undefined) {
-    out.write(`\n${c.bold('Free space:')} ${formatBytes(before)} → ${c.green(c.bold(formatBytes(after)))}\n`);
+    out.write(`${c.bold('Free space:')} ${formatBytes(before)} → ${c.green(c.bold(formatBytes(after)))}\n`);
     out.write(c.dim('macOS can take a minute to show all of it, for example while it unmounts a simulator runtime.\n'));
   }
   if (trashed) {
@@ -127,13 +160,27 @@ export async function main(argv, { out = process.stdout, err = process.stderr, i
   if (opts.version) return out.write(VERSION + '\n'), 0;
   if (process.platform !== 'darwin' && !context.home) err.write(c.yellow('devsweep is built for macOS. Most items will not exist here.\n'));
 
-  const ctx = await makeContext({ ...context, ...(opts.noProjects ? { projectRoots: [] } : opts.projects.length ? { projectRoots: opts.projects } : {}) });
+  if (opts.command === 'schedule') {
+    const { scheduleCommand } = await import('./schedule.js');
+    return scheduleCommand(opts, { out, err });
+  }
+
+  const config = loadConfig(context.home ?? homedir());
+  const projectRoots = opts.noProjects ? [] : opts.projects.length ? opts.projects : config.projects || undefined;
+  const ctx = await makeContext({ ...context, ...(projectRoots !== undefined ? { projectRoots } : {}) });
   const spin = opts.json ? spinner({}) : spinner(err);
   let items;
   try {
     items = await scan(ctx, { onProgress: (t) => spin.update(t) });
   } finally {
     spin.stop();
+  }
+
+  if (opts.since !== undefined) {
+    items = items.filter((i) => i.days === undefined || i.days >= opts.since);
+  }
+  if (opts.top !== undefined) {
+    items = items.slice(0, opts.top);
   }
 
   if (opts.json) {

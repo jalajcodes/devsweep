@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>devsweep: free the disk space your dev tools hoard</title>
-<meta name="description" content="devsweep finds the gigabytes that Xcode, Android Studio, Docker and package managers leave on your Mac, explains each one, and deletes only what you pick.">
+<meta name="description" content="devsweep finds the gigabytes that Xcode, Android Studio, Docker and package managers leave on your Mac or Linux machine, explains each one, and deletes only what you pick.">
 <meta property="og:title" content="devsweep">
-<meta property="og:description" content="Find and delete the gigabytes that Xcode, Android Studio, Docker and package managers leave on your Mac.">
+<meta property="og:description" content="Find and delete the gigabytes that Xcode, Android Studio, Docker and package managers leave behind.">
 <meta property="og:url" content="https://devsweep.jalaj.fyi/">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://devsweep.jalaj.fyi/og.png">
@@ -147,7 +147,7 @@
   </nav>
 
   <header class="hero">
-    <span class="pill">Free and open source · macOS</span>
+    <span class="pill">Free and open source · macOS · Linux</span>
     <h1>Get back the <em>100&nbsp;GB</em><br>your dev tools hoard.</h1>
     <p class="lede">devsweep finds what Xcode, Android Studio, Docker and package managers leave on your Mac. It tells you what each item is and deletes only what you pick.</p>
     <p class="note"><a href="https://jalaj.fyi/blog/devsweep-finding-108-gb-my-dev-tools-left-behind/">Read how it freed 108 GB on my Mac →</a></p>
@@ -227,7 +227,12 @@
       <div class="card">
         <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 17 6-6-6-6M12 19h8"/></svg></div>
         <h3>Scriptable</h3>
-        <p><code>devsweep scan --json</code> for reports, <code>devsweep clean --safe --yes</code> for a cron job, and <code>--dry-run</code> to see before you delete.</p>
+        <p><code>devsweep scan --json</code> for reports, <code>devsweep clean --safe --yes</code> for automation, <code>--top 5</code> for quick wins, and <code>--since 90</code> for stale items.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>
+        <h3>Scheduled scans</h3>
+        <p><code>devsweep schedule --on</code> sets up a weekly scan via LaunchAgent (macOS) or systemd (Linux). Results land in <code>~/.devsweep-scan.json</code>.</p>
       </div>
     </div>
   </section>
@@ -240,7 +245,7 @@
       <thead><tr><th>Item</th><th>Marked</th><th>How it comes back</th></tr></thead>
       <tbody>
         <tr><td>Xcode DerivedData, simulator caches</td><td><span class="badge safe">safe</span></td><td>Xcode rebuilds them on the next build</td></tr>
-        <tr><td>npm, Yarn, pnpm, Bun, pip, Go, Cargo, Dart and Flutter, CocoaPods, Homebrew and Gradle caches</td><td><span class="badge safe">safe</span></td><td>The next install downloads what it needs</td></tr>
+        <tr><td>npm, Yarn, pnpm, Bun, pip, Go, Cargo, Dart and Flutter, CocoaPods, Swift Package Manager, Homebrew and Gradle caches</td><td><span class="badge safe">safe</span></td><td>The next install or build downloads what it needs</td></tr>
         <tr><td>Old Homebrew versions</td><td><span class="badge safe">safe</span></td><td>Runs <code>brew cleanup</code>. Newer versions stay installed</td></tr>
         <tr><td>JetBrains and Android Studio caches, React Native Metro caches</td><td><span class="badge safe">safe</span></td><td>The IDE or Metro rebuilds them on the next start</td></tr>
         <tr><td>macOS Aerial wallpaper videos</td><td><span class="badge safe">safe</span></td><td>macOS downloads them while an Aerial wallpaper is on</td></tr>
@@ -255,8 +260,9 @@
         <tr><td>Colima VMs</td><td><span class="badge review">review</span></td><td><code>colima start</code> creates a fresh one</td></tr>
         <tr><td>Ollama models</td><td><span class="badge review">review</span></td><td><code>ollama pull</code></td></tr>
         <tr><td><code>node_modules</code> in your projects</td><td><span class="badge review">review</span></td><td>Your package manager's install command</td></tr>
-        <tr><td>Maven repository, CocoaPods spec repos</td><td><span class="badge review">review</span></td><td>The next build downloads or clones them again</td></tr>
-        <tr><td>Xcode Archives, <code>~/.cache</code>, Playwright browsers</td><td><span class="badge review">review</span></td><td>Archives don't come back. Keep the ones you need for crash reports</td></tr>
+        <tr><td>Python virtual environments (<code>.venv</code>, <code>venv</code>)</td><td><span class="badge review">review</span></td><td><code>python -m venv</code> and <code>pip install -r requirements.txt</code></td></tr>
+        <tr><td>Maven repository, CocoaPods spec repos, Ruby gems</td><td><span class="badge review">review</span></td><td>The next build or install downloads them again</td></tr>
+        <tr><td>Xcode Archives, SwiftUI preview simulators, <code>~/.cache</code>, Playwright browsers</td><td><span class="badge review">review</span></td><td>Archives don't come back. Keep the ones you need for crash reports</td></tr>
       </tbody>
     </table>
     </div>
@@ -279,7 +285,15 @@ devsweep clean --safe
 devsweep clean xcode-derived-data 'ndk:*' --dry-run
 
 <span class="c"># Look for node_modules and NDK pins in your own folders</span>
-devsweep --projects ~/work --projects ~/oss</pre>
+devsweep --projects ~/work --projects ~/oss
+
+<span class="c"># Show only the 5 biggest items, or items stale for 90+ days</span>
+devsweep scan --top 5
+devsweep scan --since 90
+
+<span class="c"># Schedule a weekly scan (LaunchAgent on macOS, systemd on Linux)</span>
+devsweep schedule --on
+devsweep schedule --off</pre>
   </section>
 
   <section id="faq">
@@ -298,7 +312,11 @@ devsweep --projects ~/work --projects ~/oss</pre>
     </details>
     <details>
       <summary>Does it work on Linux or Windows?</summary>
-      <p>Not yet. Most of what it looks for is specific to macOS. It runs on other systems but finds little.</p>
+      <p>Linux is supported. devsweep finds Gradle, npm, Yarn, pnpm, Cargo, pip, Go, Docker, Ollama, JetBrains caches and project directories on Linux, with paths mapped to their XDG locations. Windows is not supported yet.</p>
+    </details>
+    <details>
+      <summary>Can I save my settings?</summary>
+      <p>Put a <code>~/.devsweeprc</code> file in your home directory. Set <code>projects=~/work</code> (repeatable) to always scan specific folders, and <code>no-trash=true</code> to delete instead of trashing review items.</p>
     </details>
     <details>
       <summary>Does it send any data anywhere?</summary>

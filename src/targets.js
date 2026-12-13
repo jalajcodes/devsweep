@@ -1,7 +1,9 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { platform, tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
-import { ageLabel, compareVersions, daysAgo, isDir, mtime, parseSize, subdirs } from './util.js';
+import { ageLabel, compareVersions, daysAgo, exists, isDir, mtime, parseSize, subdirs } from './util.js';
+
+const IS_LINUX = platform() === 'linux';
 
 // Every finder returns items of this shape:
 //   id        stable name for `devsweep clean <id>`
@@ -18,34 +20,61 @@ import { ageLabel, compareVersions, daysAgo, isDir, mtime, parseSize, subdirs } 
 
 export const GROUPS = ['Caches', 'Xcode and simulators', 'Android', 'Containers', 'AI models', 'Projects'];
 
-const CACHES = [
+const CACHES_MACOS = [
   ['xcode-derived-data', 'Xcode DerivedData', 'Library/Developer/Xcode/DerivedData', 'Build products and indexes. Xcode rebuilds them on the next build, which takes longer once.'],
   ['simulator-caches', 'Simulator caches', 'Library/Developer/CoreSimulator/Caches', 'Shared-library caches for simulators. The simulator rebuilds them on the next boot.'],
   ['wallpaper-aerials', 'macOS Aerial wallpaper videos', 'Library/Containers/com.apple.wallpaper.agent/Data/Library/Caches', 'Downloaded screen saver and wallpaper videos. macOS downloads them again while an Aerial wallpaper or screen saver is on.'],
   ['yarn-cache', 'Yarn cache', 'Library/Caches/Yarn', 'Downloaded packages for Yarn 1. The next install downloads what it needs.'],
-  ['yarn-berry-cache', 'Yarn Berry global cache', '.yarn/berry/cache', 'Downloaded packages for Yarn 2 and later. The next install downloads what it needs.'],
-  ['npm-cache', 'npm cache', '.npm/_cacache', 'Downloaded packages for npm. The next install downloads what it needs.'],
   ['pnpm-store', 'pnpm store', 'Library/pnpm/store', 'Content-addressed package store for pnpm. Projects relink packages on the next install.'],
-  ['bun-cache', 'Bun install cache', '.bun/install/cache', 'Downloaded packages for Bun. The next install downloads what it needs.'],
-  ['gradle-caches', 'Gradle caches', '.gradle/caches', 'Dependencies and build caches for Gradle. The next Android build downloads them again.'],
-  ['android-build-cache', 'Android build cache', '.android/build-cache', 'Old Android Gradle Plugin build cache. Builds recreate it when needed.'],
   ['cocoapods-cache', 'CocoaPods cache', 'Library/Caches/CocoaPods', 'Downloaded pods. The next `pod install` downloads them again.'],
   ['homebrew-cache', 'Homebrew downloads', 'Library/Caches/Homebrew', 'Bottles and source archives that Homebrew already installed.'],
   ['pip-cache', 'pip cache', 'Library/Caches/pip', 'Downloaded Python wheels. The next install downloads what it needs.'],
+  ['spm-cache', 'Swift Package Manager cache', 'Library/Caches/org.swift.swiftpm', 'Downloaded Swift packages. The next build downloads what it needs.'],
   ['go-build-cache', 'Go build cache', 'Library/Caches/go-build', 'Compiled Go packages. The next build recompiles them.'],
   ['cypress-cache', 'Cypress binaries', 'Library/Caches/Cypress', 'Cypress app downloads. The next `cypress install` downloads the version a project needs.'],
   ['jetbrains-caches', 'JetBrains IDE caches', 'Library/Caches/JetBrains', 'Indexes and caches of IntelliJ IDEA, WebStorm and other JetBrains IDEs. The IDE indexes a project again when you open it.'],
+];
+
+const CACHES_LINUX = [
+  ['yarn-cache', 'Yarn cache', '.cache/yarn', 'Downloaded packages for Yarn 1. The next install downloads what it needs.'],
+  ['pnpm-store', 'pnpm store', '.local/share/pnpm/store', 'Content-addressed package store for pnpm. Projects relink packages on the next install.'],
+  ['pip-cache', 'pip cache', '.cache/pip', 'Downloaded Python wheels. The next install downloads what it needs.'],
+  ['go-build-cache', 'Go build cache', '.cache/go-build', 'Compiled Go packages. The next build recompiles them.'],
+  ['cypress-cache', 'Cypress binaries', '.cache/Cypress', 'Cypress app downloads. The next `cypress install` downloads the version a project needs.'],
+  ['jetbrains-caches', 'JetBrains IDE caches', '.cache/JetBrains', 'Indexes and caches of IntelliJ IDEA, WebStorm and other JetBrains IDEs. The IDE indexes a project again when you open it.'],
+  ['homebrew-cache', 'Linuxbrew downloads', '.cache/Homebrew', 'Bottles and source archives that Homebrew already installed.'],
+];
+
+const CACHES_CROSS = [
+  ['yarn-berry-cache', 'Yarn Berry global cache', '.yarn/berry/cache', 'Downloaded packages for Yarn 2 and later. The next install downloads what it needs.'],
+  ['npm-cache', 'npm cache', '.npm/_cacache', 'Downloaded packages for npm. The next install downloads what it needs.'],
+  ['bun-cache', 'Bun install cache', '.bun/install/cache', 'Downloaded packages for Bun. The next install downloads what it needs.'],
+  ['gradle-caches', 'Gradle caches', '.gradle/caches', 'Dependencies and build caches for Gradle. The next Android build downloads them again.'],
+  ['android-build-cache', 'Android build cache', '.android/build-cache', 'Old Android Gradle Plugin build cache. Builds recreate it when needed.'],
   ['cargo-registry', 'Cargo registry', '.cargo/registry', 'Downloaded Rust crates and the registry index. Cargo downloads what a build needs again.'],
   ['cargo-git', 'Cargo git checkouts', '.cargo/git', 'Git dependencies that Cargo checked out. Cargo fetches them again on the next build.'],
 ];
 
-const REVIEW_DIRS = [
+const CACHES = [...(IS_LINUX ? CACHES_LINUX : CACHES_MACOS), ...CACHES_CROSS];
+
+const REVIEW_DIRS_MACOS = [
   ['xcode-archives', 'Xcode Archives', 'Library/Developer/Xcode/Archives', 'Archived app builds with their debug symbols. Keep them if you symbolicate crash reports from shipped versions.'],
-  ['xdg-cache', 'Tool caches in ~/.cache', '.cache', 'Caches of command-line tools. It can hold large model downloads, such as Hugging Face models, that take long to fetch again.'],
+  ['xcode-previews', 'Xcode SwiftUI preview simulators', 'Library/Developer/Xcode/UserData/Previews', 'Simulators that Xcode creates for SwiftUI previews. Xcode creates new ones on the next preview.'],
   ['playwright-browsers', 'Playwright browsers', 'Library/Caches/ms-playwright', 'Browser builds for Playwright. Run `npx playwright install` to get them back.'],
-  ['maven-repo', 'Maven local repository', '.m2/repository', 'Downloaded Java dependencies. It also holds what you installed with `mvn install`, which you would need to build again.'],
   ['cocoapods-repos', 'CocoaPods spec repos', '.cocoapods/repos', 'Git clones of pod spec repositories. CocoaPods now uses its CDN by default. A Podfile that names a spec repo clones it again on the next `pod install`.'],
 ];
+
+const REVIEW_DIRS_LINUX = [
+  ['playwright-browsers', 'Playwright browsers', '.cache/ms-playwright', 'Browser builds for Playwright. Run `npx playwright install` to get them back.'],
+];
+
+const REVIEW_DIRS_CROSS = [
+  ['xdg-cache', 'Tool caches in ~/.cache', '.cache', 'Caches of command-line tools. It can hold large model downloads, such as Hugging Face models, that take long to fetch again.'],
+  ['maven-repo', 'Maven local repository', '.m2/repository', 'Downloaded Java dependencies. It also holds what you installed with `mvn install`, which you would need to build again.'],
+  ['ruby-gems', 'Ruby gems', '.gem', 'Installed Ruby gems. Run `gem install` or `bundle install` to get them back.'],
+];
+
+const REVIEW_DIRS = [...(IS_LINUX ? REVIEW_DIRS_LINUX : REVIEW_DIRS_MACOS), ...REVIEW_DIRS_CROSS];
 
 export async function cacheItems(ctx) {
   const items = [];
@@ -252,7 +281,7 @@ export async function deviceSupportItems(ctx) {
 }
 
 export function androidSdkRoot(ctx) {
-  return ctx.env.ANDROID_HOME || ctx.env.ANDROID_SDK_ROOT || join(ctx.home, 'Library/Android/sdk');
+  return ctx.env.ANDROID_HOME || ctx.env.ANDROID_SDK_ROOT || join(ctx.home, IS_LINUX ? 'Android/Sdk' : 'Library/Android/sdk');
 }
 
 function avdHome(ctx) {
@@ -449,6 +478,7 @@ export async function ollamaItems(ctx) {
   ];
 }
 
+const VENV_NAMES = new Set(['.venv', 'venv', '.env', 'env']);
 const SKIP_DIRS = new Set(['node_modules', '.git', 'Pods', 'build', 'dist', '.gradle', '.next', 'DerivedData', 'vendor', '.venv', 'venv', 'target']);
 const NDK_PIN = /ndkVersion["']?\s*[=:]?\s*["']?(\d+\.\d+\.\d+)/g;
 const PIN_FILES = new Set(['build.gradle', 'build.gradle.kts', 'gradle.properties', 'app.json', 'app.config.js', 'app.config.ts']);
@@ -456,6 +486,7 @@ const PIN_FILES = new Set(['build.gradle', 'build.gradle.kts', 'gradle.propertie
 // Walks project folders once. It collects node_modules folders and the NDK versions that projects pin.
 export async function walkProjects(roots, { maxDepth = 5 } = {}) {
   const nodeModules = [];
+  const venvs = [];
   const pins = new Map();
   async function visit(dir, depth, root) {
     let entries;
@@ -468,6 +499,7 @@ export async function walkProjects(roots, { maxDepth = 5 } = {}) {
       const full = join(dir, e.name);
       if (e.isDirectory()) {
         if (e.name === 'node_modules') nodeModules.push({ path: full, project: dir, root });
+        else if (VENV_NAMES.has(e.name)) venvs.push({ path: full, project: dir, root });
         else if (!SKIP_DIRS.has(e.name) && depth < maxDepth && !e.name.startsWith('.')) await visit(full, depth + 1, root);
       } else if (e.isFile() && PIN_FILES.has(e.name)) {
         let text;
@@ -486,7 +518,7 @@ export async function walkProjects(roots, { maxDepth = 5 } = {}) {
     }
   }
   for (const root of roots) await visit(root, 0, root);
-  return { nodeModules, pins };
+  return { nodeModules, venvs, pins };
 }
 
 // A React Native project keeps Gradle files in android/ or android/app/, so name the project above them.
@@ -516,6 +548,26 @@ export async function nodeModulesItems(ctx, found) {
       };
     }),
   );
+}
+
+export async function venvItems(ctx, found) {
+  const items = [];
+  for (const { path, project, root } of found) {
+    const hasCfg = await exists(join(path, 'pyvenv.cfg'));
+    const hasBin = await exists(join(path, 'bin', 'python')) || await exists(join(path, 'Scripts', 'python.exe'));
+    if (!hasCfg && !hasBin) continue;
+    const name = relative(dirname(root), project) || basename(project);
+    items.push({
+      id: `venv:${name}/${basename(path)}`,
+      group: 'Projects',
+      title: `${name}/${basename(path)}`,
+      why: 'A Python virtual environment. Recreate it with `python -m venv` and `pip install -r requirements.txt`.',
+      safety: 'review',
+      paths: [path],
+      mode: 'dir',
+    });
+  }
+  return items;
 }
 
 export const DEFAULT_PROJECT_DIRS = ['projects', 'code', 'Code', 'dev', 'src', 'Developer', 'workspace', 'repos', 'git', 'Projects', 'Sites'];

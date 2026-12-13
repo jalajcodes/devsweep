@@ -16,6 +16,7 @@ import {
   simulatorRuntimeItems,
   systemImageItems,
   unavailableSimulatorItems,
+  venvItems,
   walkProjects,
   xcodeAppItems,
 } from './targets.js';
@@ -46,6 +47,7 @@ export async function scan(ctx, { onProgress = () => {} } = {}) {
     colimaItems(ctx),
     ollamaItems(ctx),
     nodeModulesItems(ctx, projects.nodeModules),
+    venvItems(ctx, projects.venvs),
   ]);
   const items = groups.flat();
 

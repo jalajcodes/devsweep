@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { parseArgs } from '../src/cli.js';
+import { loadConfig, parseConfig } from '../src/config.js';
 import { scan, selectByIds } from '../src/scan.js';
-import { parseDeviceSupportName, walkProjects } from '../src/targets.js';
+import { parseDeviceSupportName, walkProjects, venvItems } from '../src/targets.js';
 import { compareVersions, parseSize } from '../src/util.js';
 import { context, fakeExec, makeFiles, tempHome } from './helpers.js';
 
@@ -187,6 +189,47 @@ test('offers extra Xcode apps and keeps the one xcode-select points at', async (
   assert.equal(items['xcode-app:Other.app'], undefined);
 });
 
+test('finds SPM cache, Xcode previews, and Ruby gems', async () => {
+  const home = await tempHome();
+  await makeFiles(home, {
+    'Library/Caches/org.swift.swiftpm/repositories/x': 50_000,
+    'Library/Developer/Xcode/UserData/Previews/Simulator Devices/x': 50_000,
+    '.gem/ruby/3.2.0/gems/x/lib.rb': 30_000,
+  });
+  const items = byId(await scan(context(home)));
+
+  assert.equal(items['spm-cache']?.safety, 'safe');
+  assert.equal(items['xcode-previews']?.safety, 'review');
+  assert.equal(items['ruby-gems']?.safety, 'review');
+});
+
+test('finds Python virtual environments in project directories', async () => {
+  const home = await tempHome();
+  await makeFiles(home, {
+    'projects/ml-app/.venv/pyvenv.cfg': 'home = /usr/bin',
+    'projects/ml-app/.venv/bin/python': '',
+    'projects/ml-app/.venv/lib/site-packages/numpy/x': 50_000,
+    'projects/not-a-venv/.venv/random-file': 'not a real venv',
+  });
+  const items = byId(await scan(context(home, { projectRoots: [join(home, 'projects')] })));
+
+  assert.ok(items['venv:projects/ml-app/.venv']);
+  assert.equal(items['venv:projects/ml-app/.venv'].safety, 'review');
+  assert.equal(items['venv:projects/not-a-venv/.venv'], undefined, 'directories without pyvenv.cfg or bin/python are skipped');
+});
+
+test('parseConfig reads project directories and no-trash setting', () => {
+  const config = parseConfig('# comment\nprojects=~/work\nprojects=~/code\nno-trash=true\n', '/Users/test');
+  assert.deepEqual(config.projects.length, 2);
+  assert.ok(config.projects[0].includes('work'));
+  assert.equal(config.noTrash, true);
+});
+
+test('parseConfig returns empty object for empty or missing config', () => {
+  const config = parseConfig('', '/Users/test');
+  assert.deepEqual(config, {});
+});
+
 test('lists the Docker Desktop disk image as a review item with a busy check', async () => {
   const home = await tempHome();
   await makeFiles(home, { 'Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw': 50_000 });
@@ -194,4 +237,210 @@ test('lists the Docker Desktop disk image as a review item with a busy check', a
 
   assert.equal(items['docker-desktop-disk'].safety, 'review');
   assert.ok(items['docker-desktop-disk'].busyIf.length > 0);
+});
+
+// --- New target tests ---
+
+test('SPM cache is safe and measured correctly', async () => {
+  const home = await tempHome();
+  await makeFiles(home, {
+    'Library/Caches/org.swift.swiftpm/repositories/swift-argument-parser/x': 100_000,
+    'Library/Caches/org.swift.swiftpm/repositories/swift-nio/y': 200_000,
+  });
+  const items = byId(await scan(context(home)));
+
+  assert.equal(items['spm-cache'].safety, 'safe');
+  assert.equal(items['spm-cache'].group, 'Caches');
+  assert.ok(items['spm-cache'].bytes >= 300_000);
+  assert.equal(items['spm-cache'].selected, true, 'safe items are preselected');
+});
+
+test('SPM cache is not listed when the directory does not exist', async () => {
+  const home = await tempHome();
+  const items = byId(await scan(context(home)));
+  assert.equal(items['spm-cache'], undefined);
+});
+
+test('Xcode previews is review and not preselected', async () => {
+  const home = await tempHome();
+  await makeFiles(home, {
+    'Library/Developer/Xcode/UserData/Previews/Simulator Devices/device1/data': 100_000,
+    'Library/Developer/Xcode/UserData/Previews/Simulator Devices/device2/data': 100_000,
+  });
+  const items = byId(await scan(context(home)));
+
+  assert.equal(items['xcode-previews'].safety, 'review');
+  assert.equal(items['xcode-previews'].selected, false, 'review items are not preselected');
+  assert.ok(items['xcode-previews'].bytes >= 200_000);
+});
+
+test('Ruby gems is review and found in the right location', async () => {
+  const home = await tempHome();
+  await makeFiles(home, {
+    '.gem/ruby/3.2.0/gems/rails-7.0/lib/rails.rb': 50_000,
+    '.gem/ruby/3.2.0/gems/nokogiri-1.15/lib/nokogiri.rb': 50_000,
+    '.gem/ruby/3.2.0/cache/rails-7.0.gem': 30_000,
+  });
+  const items = byId(await scan(context(home)));
+
+  assert.equal(items['ruby-gems'].safety, 'review');
+  assert.equal(items['ruby-gems'].group, 'Caches');
+  assert.ok(items['ruby-gems'].bytes >= 130_000);
+});
+
+test('empty Ruby gems directory is not listed', async () => {
+  const home = await tempHome();
+  await makeFiles(home, { '.gem/.keep': '' });
+  const items = byId(await scan(context(home)));
+  assert.equal(items['ruby-gems'], undefined, 'empty dir has 0 bytes and is filtered out');
+});
+
+// --- Venv tests ---
+
+test('venv with pyvenv.cfg but no bin/python is still detected', async () => {
+  const home = await tempHome();
+  await makeFiles(home, {
+    'projects/api/.venv/pyvenv.cfg': 'home = /usr/local/bin\nversion = 3.11.0',
+    'projects/api/.venv/lib/python3.11/site-packages/flask/x': 40_000,
+  });
+  const items = byId(await scan(context(home, { projectRoots: [join(home, 'projects')] })));
+
+  assert.ok(items['venv:projects/api/.venv']);
+  assert.equal(items['venv:projects/api/.venv'].safety, 'review');
+  assert.equal(items['venv:projects/api/.venv'].group, 'Projects');
+});
+
+test('venv with bin/python but no pyvenv.cfg is still detected', async () => {
+  const home = await tempHome();
+  await makeFiles(home, {
+    'projects/legacy/venv/bin/python': '',
+    'projects/legacy/venv/lib/x': 40_000,
+  });
+  const items = byId(await scan(context(home, { projectRoots: [join(home, 'projects')] })));
+
+  assert.ok(items['venv:projects/legacy/venv']);
+});
+
+test('directory named .venv without venv markers is not listed', async () => {
+  const home = await tempHome();
+  await makeFiles(home, {
+    'projects/confused/.venv/something-else': 40_000,
+  });
+  const items = byId(await scan(context(home, { projectRoots: [join(home, 'projects')] })));
+
+  assert.equal(items['venv:projects/confused/.venv'], undefined);
+});
+
+test('multiple venvs in different projects are found independently', async () => {
+  const home = await tempHome();
+  await makeFiles(home, {
+    'projects/app1/.venv/pyvenv.cfg': 'home = /usr/bin',
+    'projects/app1/.venv/lib/x': 30_000,
+    'projects/app2/venv/pyvenv.cfg': 'home = /usr/bin',
+    'projects/app2/venv/lib/x': 30_000,
+  });
+  const items = byId(await scan(context(home, { projectRoots: [join(home, 'projects')] })));
+
+  assert.ok(items['venv:projects/app1/.venv']);
+  assert.ok(items['venv:projects/app2/venv']);
+});
+
+test('walkProjects collects venvs alongside node_modules and pins', async () => {
+  const home = await tempHome();
+  await makeFiles(home, {
+    'code/fullstack/node_modules/express/index.js': 10_000,
+    'code/fullstack/.venv/pyvenv.cfg': 'home = /usr/bin',
+    'code/fullstack/.venv/lib/x': 10_000,
+    'code/fullstack/android/build.gradle': 'ext { ndkVersion = "25.1.8937393" }',
+  });
+  const result = await walkProjects([join(home, 'code')]);
+
+  assert.equal(result.nodeModules.length, 1);
+  assert.equal(result.venvs.length, 1);
+  assert.ok(result.pins.has('25.1.8937393'));
+});
+
+// --- Config tests ---
+
+test('parseConfig handles tilde expansion for home directory', () => {
+  const config = parseConfig('projects=~/projects\nprojects=~/code', '/home/user');
+  assert.ok(config.projects[0].startsWith('/home/user'));
+  assert.ok(config.projects[1].startsWith('/home/user'));
+});
+
+test('parseConfig ignores blank lines and comments', () => {
+  const config = parseConfig('\n# This is a comment\n  \n  # Another comment\nprojects=~/work\n', '/home/user');
+  assert.equal(config.projects.length, 1);
+});
+
+test('parseConfig handles no-trash=false', () => {
+  const config = parseConfig('no-trash=false\n', '/home/user');
+  assert.equal(config.noTrash, false);
+});
+
+test('parseConfig ignores unknown keys gracefully', () => {
+  const config = parseConfig('unknown-key=value\nprojects=~/work\n', '/home/user');
+  assert.equal(config.projects.length, 1);
+  assert.equal(config['unknown-key'], undefined);
+});
+
+test('loadConfig returns empty object when no config file exists', async () => {
+  const home = await tempHome();
+  const config = loadConfig(home);
+  assert.deepEqual(config, {});
+});
+
+test('loadConfig reads from ~/.devsweeprc', async () => {
+  const home = await tempHome();
+  await makeFiles(home, { '.devsweeprc': 'projects=~/mycode\nno-trash=true\n' });
+  const config = loadConfig(home);
+  assert.equal(config.projects.length, 1);
+  assert.equal(config.noTrash, true);
+});
+
+// --- parseArgs edge cases ---
+
+test('parseArgs handles --since with valid and invalid inputs', () => {
+  const opts = parseArgs(['scan', '--since', '30']);
+  assert.equal(opts.since, 30);
+  assert.equal(opts.command, 'scan');
+
+  assert.throws(() => parseArgs(['scan', '--since']), /needs a number/);
+  assert.throws(() => parseArgs(['scan', '--since', '-5']), /positive/);
+  assert.throws(() => parseArgs(['scan', '--since', 'abc']), /positive/);
+});
+
+test('parseArgs handles --top with valid and invalid inputs', () => {
+  const opts = parseArgs(['scan', '--top', '5']);
+  assert.equal(opts.top, 5);
+
+  assert.throws(() => parseArgs(['scan', '--top']), /needs a number/);
+  assert.throws(() => parseArgs(['scan', '--top', '0']), /positive/);
+  assert.throws(() => parseArgs(['scan', '--top', '-1']), /positive/);
+});
+
+test('parseArgs handles --since= and --top= inline syntax', () => {
+  const opts = parseArgs(['scan', '--since=60', '--top=10']);
+  assert.equal(opts.since, 60);
+  assert.equal(opts.top, 10);
+});
+
+test('parseArgs accepts --stale as an alias for --since', () => {
+  const opts = parseArgs(['scan', '--stale', '90']);
+  assert.equal(opts.since, 90);
+});
+
+test('parseArgs handles schedule command with --on and --off', () => {
+  const on = parseArgs(['schedule', '--on']);
+  assert.equal(on.command, 'schedule');
+  assert.equal(on.scheduleOn, true);
+
+  const off = parseArgs(['schedule', '--off']);
+  assert.equal(off.command, 'schedule');
+  assert.equal(off.scheduleOff, true);
+
+  const bare = parseArgs(['schedule']);
+  assert.equal(bare.command, 'schedule');
+  assert.equal(bare.scheduleOn, undefined);
+  assert.equal(bare.scheduleOff, undefined);
 });
