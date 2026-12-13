@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     strategy:
       matrix:
         node: [18, 22, 24]
@@ -20,7 +20,7 @@ jobs:
       - run: node bin/devsweep.js scan --no-projects
 
   shell:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: brew install shellcheck && shellcheck install.sh scripts/*.sh
+      - run: shellcheck install.sh scripts/*.sh
