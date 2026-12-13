@@ -3,3 +3,7 @@ node_modules/
 .DS_Store
 site/install.sh
 .wrangler/
+
+# Swift / menubar app
+menubar/DevsweepBar/.build/
+menubar/DevsweepBar/.swiftpm/

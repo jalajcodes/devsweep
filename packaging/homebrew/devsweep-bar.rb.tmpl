@@ -1,0 +1,18 @@
+cask "devsweep-bar" do
+  version "__VERSION__"
+  sha256 "__SHA256__"
+
+  url "https://github.com/jalajcodes/devsweep/releases/download/v#{version}/DevsweepBar.zip"
+  name "DevsweepBar"
+  desc "Menu bar app for devsweep — see reclaimable disk space at a glance"
+  homepage "https://devsweep.jalaj.fyi/#menubar"
+
+  depends_on macos: ">= :ventura"
+
+  app "DevsweepBar.app"
+
+  zap trash: [
+    "~/Library/Caches/com.jalajcodes.devsweepbar",
+    "~/Library/Preferences/com.jalajcodes.devsweepbar.plist",
+  ]
+end

@@ -142,6 +142,7 @@
       <a href="#cleans" class="hide-sm">What it cleans</a>
       <a href="https://jalaj.fyi/blog/devsweep-finding-108-gb-my-dev-tools-left-behind/" class="hide-sm">Why I built it</a>
       <a href="#usage">Usage</a>
+      <a href="#menubar" class="hide-sm">Menu Bar</a>
       <a href="https://github.com/jalajcodes/devsweep">GitHub</a>
     </div>
   </nav>
@@ -294,6 +295,33 @@ devsweep scan --since 90
 <span class="c"># Schedule a weekly scan (LaunchAgent on macOS, systemd on Linux)</span>
 devsweep schedule --on
 devsweep schedule --off</pre>
+  </section>
+
+  <section id="menubar">
+    <h2>Menu Bar App</h2>
+    <p class="sub">Keep an eye on reclaimable space without opening a terminal. The menu bar app shows scan results, lets you select and deselect items, and clean with one click.</p>
+    <div class="grid" style="grid-template-columns: 1fr;">
+      <div class="card">
+        <h3 style="margin-top: 0;">Install</h3>
+        <p>Requires macOS 13 (Ventura) or later.</p>
+        <div class="install" style="max-width: 100%; margin-top: 16px;">
+          <div class="cmd"><code id="menubar-cmd">brew install --cask jalajcodes/tap/devsweep-bar</code><button class="copy" onclick="navigator.clipboard.writeText(document.getElementById('menubar-cmd').textContent).then(()=>{this.textContent='Copied';setTimeout(()=>this.textContent='Copy',1800)})">Copy</button></div>
+          <p class="note">Installs DevsweepBar.app to /Applications. Also installs the CLI if you don't have it.</p>
+        </div>
+        <details style="margin-top: 16px; border: 0; padding: 0; background: none;">
+          <summary style="font-size: 14px;">Other install methods</summary>
+          <p style="font-size: 14px;">
+            <strong>Build from source</strong> (needs Xcode Command Line Tools):<br>
+            <code>curl -fsSL https://raw.githubusercontent.com/jalajcodes/devsweep/main/menubar/install.sh | bash</code><br><br>
+            <strong>Manual</strong>:<br>
+            <code>git clone https://github.com/jalajcodes/devsweep.git</code><br>
+            <code>cd devsweep/menubar/DevsweepBar</code><br>
+            <code>make install</code><br><br>
+            To start on login: System Settings &gt; General &gt; Login Items &gt; add DevsweepBar.
+          </p>
+        </details>
+      </div>
+    </div>
   </section>
 
   <section id="faq">

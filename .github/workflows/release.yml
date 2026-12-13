@@ -28,11 +28,30 @@ jobs:
         run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
       - run: npm test
 
+      - name: Build DevsweepBar universal binary
+        run: |
+          cd menubar/DevsweepBar
+          swift build -c release --arch arm64
+          cp .build/release/DevsweepBar .build/DevsweepBar-arm64
+          swift build -c release --arch x86_64
+          cp .build/release/DevsweepBar .build/DevsweepBar-x86_64
+          lipo -create .build/DevsweepBar-arm64 .build/DevsweepBar-x86_64 -output .build/DevsweepBar
+          mkdir -p .build/DevsweepBar.app/Contents/MacOS
+          mkdir -p .build/DevsweepBar.app/Contents/Resources
+          cp .build/DevsweepBar .build/DevsweepBar.app/Contents/MacOS/
+          cp Sources/Info.plist .build/DevsweepBar.app/Contents/
+          cd .build && ditto -c -k DevsweepBar.app ../../DevsweepBar.zip
+
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         # Skips creation on a re-run, so a later failed step can be retried.
         run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+
+      - name: Upload DevsweepBar to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" DevsweepBar.zip --clobber
 
       - name: Publish to npm
         # Trusted publishing needs npm 11.5.1 or later. Skips a version that npm already has.
@@ -52,10 +71,12 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/jalajcodes/homebrew-tap.git" tap
-          mkdir -p tap/Formula
+          mkdir -p tap/Formula tap/Casks
           scripts/render-formula.sh "$version" > tap/Formula/devsweep.rb
+          sha=$(shasum -a 256 DevsweepBar.zip | cut -d' ' -f1)
+          sed -e "s/__VERSION__/$version/" -e "s/__SHA256__/$sha/" packaging/homebrew/devsweep-bar.rb.tmpl > tap/Casks/devsweep-bar.rb
           cd tap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/devsweep.rb
+          git add Formula/devsweep.rb Casks/devsweep-bar.rb
           git diff --cached --quiet || { git commit -m "devsweep $version" && git push; }
