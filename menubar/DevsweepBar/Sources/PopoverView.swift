@@ -159,11 +159,31 @@ struct PopoverView: View {
         .background(isSelected ? Color.accentColor.opacity(0.06) : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture { scanner.toggle(item.id) }
-        .help(item.why)
+        .help(itemTooltip(item))
+    }
+
+    private func itemTooltip(_ item: ScanItem) -> String {
+        var lines = [item.why]
+        if let hint = item.hint { lines.append(hint) }
+        if let paths = item.paths, !paths.isEmpty {
+            lines.append("")
+            lines.append(contentsOf: paths)
+        }
+        return lines.joined(separator: "\n")
     }
 
     private var footer: some View {
         VStack(spacing: 8) {
+            if scanner.trashedItems {
+                HStack(spacing: 4) {
+                    Image(systemName: "trash")
+                        .font(.caption)
+                    Text("Some items were moved to Trash. Empty Trash to free disk space.")
+                        .font(.caption)
+                }
+                .foregroundStyle(.orange)
+                .padding(.bottom, 2)
+            }
             HStack {
                 if let date = scanner.lastScanDate {
                     Text("Scanned \(date, style: .relative) ago")

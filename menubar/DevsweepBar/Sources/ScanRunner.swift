@@ -7,6 +7,7 @@ final class ScanRunner: ObservableObject {
     @Published var isScanning = false
     @Published var lastScanDate: Date?
     @Published var error: String?
+    @Published var trashedItems = false
 
     private let cachedScanPath: String = {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -90,8 +91,10 @@ final class ScanRunner: ObservableObject {
     func cleanSelected() {
         let ids = Array(selected)
         guard !isScanning, !ids.isEmpty else { return }
+        let hasReviewItems = items.filter { ids.contains($0.id) }.contains { !$0.isSafe }
         isScanning = true
         error = nil
+        trashedItems = false
 
         Task.detached { [weak self] in
             let result = await Self.runDevsweepClean(ids: ids)
@@ -100,6 +103,7 @@ final class ScanRunner: ObservableObject {
                 self.isScanning = false
                 switch result {
                 case .success:
+                    self.trashedItems = hasReviewItems
                     self.scan()
                 case .failure(let err):
                     self.error = err.localizedDescription

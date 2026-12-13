@@ -142,7 +142,7 @@
       <a href="#cleans" class="hide-sm">What it cleans</a>
       <a href="https://jalaj.fyi/blog/devsweep-finding-108-gb-my-dev-tools-left-behind/" class="hide-sm">Why I built it</a>
       <a href="#usage">Usage</a>
-      <a href="#menubar" class="hide-sm">Menu Bar</a>
+      <a href="#menubar">App</a>
       <a href="https://github.com/jalajcodes/devsweep">GitHub</a>
     </div>
   </nav>
@@ -155,13 +155,14 @@
 
     <div class="install" id="install">
       <div class="tabs" role="tablist">
-        <button role="tab" aria-selected="true" data-cmd="npx @jalajcodes/devsweep" data-note="Runs the latest version without installing. Needs Node.js 18.15 or later.">npx</button>
+        <button role="tab" aria-selected="true" data-cmd="brew install --cask jalajcodes/tap/devsweep-bar" data-note="macOS menu bar app. Lives in your status bar for one-click scans.">App</button>
+        <button role="tab" aria-selected="false" data-cmd="npx @jalajcodes/devsweep" data-note="Runs the latest version without installing. Needs Node.js 18.15 or later.">npx</button>
         <button role="tab" aria-selected="false" data-cmd="brew install jalajcodes/tap/devsweep" data-note="Installs Node.js too, if you don't have it.">Homebrew</button>
         <button role="tab" aria-selected="false" data-cmd="npm install -g @jalajcodes/devsweep" data-note="Then run devsweep.">npm</button>
         <button role="tab" aria-selected="false" data-cmd="yarn global add @jalajcodes/devsweep" data-note="Or run once with: yarn dlx @jalajcodes/devsweep">yarn</button>
         <button role="tab" aria-selected="false" data-cmd="curl -fsSL https://devsweep.jalaj.fyi/install.sh | bash" data-note="Installs to ~/.local/bin. Needs Node.js 18.15 or later.">curl</button>
       </div>
-      <div class="cmd"><code id="cmd">npx @jalajcodes/devsweep</code><button class="copy" id="copy">Copy</button></div>
+      <div class="cmd"><code id="cmd">brew install --cask jalajcodes/tap/devsweep-bar</code><button class="copy" id="copy">Copy</button></div>
       <p class="note" id="note">Runs the latest version without installing. Needs Node.js 18.15 or later.</p>
     </div>
 
