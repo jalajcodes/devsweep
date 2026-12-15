@@ -7,7 +7,9 @@ struct PopoverView: View {
         VStack(spacing: 0) {
             header
             Divider()
-            if scanner.items.isEmpty && !scanner.isScanning {
+            if scanner.items.isEmpty && scanner.isScanning {
+                scanningState
+            } else if scanner.items.isEmpty {
                 emptyState
             } else {
                 selectionBar
@@ -68,6 +70,22 @@ struct PopoverView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
         .background(Color(nsColor: .controlBackgroundColor))
+    }
+
+    private var scanningState: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            ProgressView()
+            Text("Scanning your Mac")
+                .font(.headline)
+            Text("Looking for caches, simulators, SDKs and projects. This can take a minute.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 260)
+            Spacer()
+        }
+        .padding()
     }
 
     private var emptyState: some View {

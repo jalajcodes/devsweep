@@ -96,6 +96,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
+        // First open with nothing to show: scan instead of asking for a click. A failed scan waits for the refresh button.
+        if scanner.lastScanDate == nil && scanner.error == nil {
+            scanner.scan()
+        }
+
         if !scanner.isScanning {
             addGlobalMonitor()
         }
