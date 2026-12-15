@@ -9,15 +9,20 @@ import { makeFiles, tempHome } from './helpers.js';
 
 const BIN = fileURLToPath(new URL('../bin/devsweep.js', import.meta.url));
 
+// The CLI scans the layout of the OS it runs on, so the fixtures follow it.
+const MAC = process.platform === 'darwin';
+const SAFE = MAC ? { id: 'xcode-derived-data', dir: 'Library/Developer/Xcode/DerivedData' } : { id: 'pnpm-store', dir: '.local/share/pnpm/store' };
+const SDK = MAC ? 'Library/Android/sdk' : 'Android/Sdk';
+
 // Runs the real CLI with a temporary HOME. Stub scripts stand in for xcrun, docker, colima and ollama.
 async function setup() {
   const home = await tempHome();
   await makeFiles(home, {
-    'Library/Developer/Xcode/DerivedData/App/Build/x.o': 200_000,
+    [`${SAFE.dir}/App/Build/x.o`]: 200_000,
     '.gradle/caches/modules/x.jar': 100_000,
     '.cache/tool/blob': 100_000,
-    'Library/Android/sdk/ndk/23.1.7779620/source.properties': 100_000,
-    'Library/Android/sdk/ndk/25.1.8937393/source.properties': 100_000,
+    [`${SDK}/ndk/23.1.7779620/source.properties`]: 100_000,
+    [`${SDK}/ndk/25.1.8937393/source.properties`]: 100_000,
     'tmp/metro-abc/cache.bin': 50_000,
     'stubs/xcrun': '#!/bin/sh\nexit 1\n',
     'stubs/docker': '#!/bin/sh\nexit 1\n',
@@ -40,7 +45,7 @@ test('scan --json lists items with ids, safety and sizes', async () => {
   assert.equal(code, 0);
   const items = JSON.parse(stdout);
   const ids = items.map((i) => i.id);
-  assert.ok(ids.includes('xcode-derived-data'));
+  assert.ok(ids.includes(SAFE.id));
   assert.ok(ids.includes('gradle-caches'));
   assert.equal(items.find((i) => i.id === 'xdg-cache').safety, 'review');
   assert.ok(items.every((i) => i.bytes > 0));
@@ -50,7 +55,7 @@ test('clean --safe --yes deletes safe caches and leaves review items alone', asy
   const { home, run } = await setup();
   const { code, stdout } = await run(['clean', '--safe', '--yes']);
   assert.equal(code, 0, stdout);
-  assert.deepEqual(await readdir(join(home, 'Library/Developer/Xcode/DerivedData')), []);
+  assert.deepEqual(await readdir(join(home, SAFE.dir)), []);
   assert.deepEqual(await readdir(join(home, '.gradle/caches')), []);
   assert.equal(await exists(join(home, '.cache/tool/blob')), true);
   assert.match(stdout, /Free space:/);
@@ -58,10 +63,10 @@ test('clean --safe --yes deletes safe caches and leaves review items alone', asy
 
 test('clean refuses to delete without --yes when there is no terminal', async () => {
   const { home, run } = await setup();
-  const { code, stderr } = await run(['clean', 'xcode-derived-data']);
+  const { code, stderr } = await run(['clean', SAFE.id]);
   assert.equal(code, 2);
   assert.match(stderr, /--yes/);
-  assert.equal(await exists(join(home, 'Library/Developer/Xcode/DerivedData/App/Build/x.o')), true);
+  assert.equal(await exists(join(home, SAFE.dir, 'App/Build/x.o')), true);
 });
 
 test('--dry-run deletes nothing', async () => {
@@ -86,7 +91,7 @@ test('review items go to a devsweep folder in the Trash, and --no-trash deletes 
   assert.equal(first.code, 0, first.stdout + first.stderr);
   assert.match(first.stdout, /will go to the Trash/);
   assert.match(first.stdout, /is in the Trash/);
-  assert.equal(await exists(join(home, 'Library/Android/sdk/ndk/23.1.7779620')), false);
+  assert.equal(await exists(join(home, SDK, 'ndk/23.1.7779620')), false);
   const [runDir] = (await readdir(join(home, '.Trash'))).filter((n) => n.startsWith('devsweep '));
   assert.ok(runDir, 'a devsweep folder exists in the Trash');
   assert.equal(await exists(join(home, '.Trash', runDir, 'Android NDK 23.1.7779620', '23.1.7779620', 'source.properties')), true);
@@ -94,7 +99,7 @@ test('review items go to a devsweep folder in the Trash, and --no-trash deletes 
   const second = await run(['clean', 'ndk:25.1.8937393', '--yes', '--no-trash']);
   assert.equal(second.code, 0, second.stdout + second.stderr);
   assert.doesNotMatch(second.stdout, /Trash/);
-  assert.equal(await exists(join(home, 'Library/Android/sdk/ndk/25.1.8937393')), false);
+  assert.equal(await exists(join(home, SDK, 'ndk/25.1.8937393')), false);
   assert.deepEqual((await readdir(join(home, '.Trash', runDir))).sort(), ['Android NDK 23.1.7779620']);
 });
 

@@ -40,7 +40,8 @@ jobs:
           mkdir -p .build/DevsweepBar.app/Contents/Resources
           cp .build/DevsweepBar .build/DevsweepBar.app/Contents/MacOS/
           cp Sources/Info.plist .build/DevsweepBar.app/Contents/
-          cd .build && ditto -c -k DevsweepBar.app ../../DevsweepBar.zip
+          cp AppIcon.icns .build/DevsweepBar.app/Contents/Resources/
+          ditto -c -k --keepParent .build/DevsweepBar.app "$GITHUB_WORKSPACE/DevsweepBar.zip"
 
       - name: Create the GitHub release
         env:

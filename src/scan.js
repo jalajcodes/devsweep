@@ -20,11 +20,11 @@ import {
   walkProjects,
   xcodeAppItems,
 } from './targets.js';
-import { diskUsage, exec, mapLimit } from './util.js';
+import { diskUsage, exec, folderOwnBytes, mapLimit } from './util.js';
 
 export async function makeContext(overrides = {}) {
   const home = overrides.home ?? homedir();
-  const ctx = { home, env: process.env, exec, now: Date.now(), ...overrides };
+  const ctx = { home, env: process.env, exec, now: Date.now(), platform: process.platform, ...overrides };
   if (!ctx.projectRoots) ctx.projectRoots = await defaultProjectRoots(home);
   return ctx;
 }
@@ -55,6 +55,8 @@ export async function scan(ctx, { onProgress = () => {} } = {}) {
   let done = 0;
   await mapLimit(toMeasure, 6, async (item) => {
     item.bytes = await diskUsage(item.sizePaths || item.paths || [], ctx.exec);
+    // Cleaning a contents item keeps the folder, so its own blocks are not freed.
+    if (item.mode === 'contents' && !item.sizePaths) item.bytes = Math.max(0, item.bytes - (await folderOwnBytes(item.paths)));
     onProgress(`Measuring sizes ${++done}/${toMeasure.length}`);
   });
 

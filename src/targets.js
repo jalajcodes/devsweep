@@ -1,9 +1,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { platform, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { ageLabel, compareVersions, daysAgo, exists, isDir, mtime, parseSize, subdirs } from './util.js';
 
-const IS_LINUX = platform() === 'linux';
 
 // Every finder returns items of this shape:
 //   id        stable name for `devsweep clean <id>`
@@ -55,7 +54,6 @@ const CACHES_CROSS = [
   ['cargo-git', 'Cargo git checkouts', '.cargo/git', 'Git dependencies that Cargo checked out. Cargo fetches them again on the next build.'],
 ];
 
-const CACHES = [...(IS_LINUX ? CACHES_LINUX : CACHES_MACOS), ...CACHES_CROSS];
 
 const REVIEW_DIRS_MACOS = [
   ['xcode-archives', 'Xcode Archives', 'Library/Developer/Xcode/Archives', 'Archived app builds with their debug symbols. Keep them if you symbolicate crash reports from shipped versions.'],
@@ -74,15 +72,17 @@ const REVIEW_DIRS_CROSS = [
   ['ruby-gems', 'Ruby gems', '.gem', 'Installed Ruby gems. Run `gem install` or `bundle install` to get them back.'],
 ];
 
-const REVIEW_DIRS = [...(IS_LINUX ? REVIEW_DIRS_LINUX : REVIEW_DIRS_MACOS), ...REVIEW_DIRS_CROSS];
+const isLinux = (ctx) => ctx.platform === 'linux';
 
 export async function cacheItems(ctx) {
   const items = [];
-  for (const [id, title, rel, why] of CACHES) {
+  const caches = [...(isLinux(ctx) ? CACHES_LINUX : CACHES_MACOS), ...CACHES_CROSS];
+  const reviewDirs = [...(isLinux(ctx) ? REVIEW_DIRS_LINUX : REVIEW_DIRS_MACOS), ...REVIEW_DIRS_CROSS];
+  for (const [id, title, rel, why] of caches) {
     const path = join(ctx.home, rel);
     if (await isDir(path)) items.push({ id, group: 'Caches', title, why, safety: 'safe', paths: [path], mode: 'contents' });
   }
-  for (const [id, title, rel, why] of REVIEW_DIRS) {
+  for (const [id, title, rel, why] of reviewDirs) {
     const path = join(ctx.home, rel);
     if (await isDir(path)) items.push({ id, group: 'Caches', title, why, safety: 'review', paths: [path], mode: 'contents' });
   }
@@ -281,7 +281,7 @@ export async function deviceSupportItems(ctx) {
 }
 
 export function androidSdkRoot(ctx) {
-  return ctx.env.ANDROID_HOME || ctx.env.ANDROID_SDK_ROOT || join(ctx.home, IS_LINUX ? 'Android/Sdk' : 'Library/Android/sdk');
+  return ctx.env.ANDROID_HOME || ctx.env.ANDROID_SDK_ROOT || join(ctx.home, isLinux(ctx) ? 'Android/Sdk' : 'Library/Android/sdk');
 }
 
 function avdHome(ctx) {

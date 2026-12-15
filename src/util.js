@@ -57,6 +57,18 @@ export async function diskUsage(paths, run = exec) {
     .reduce((sum, kb) => sum + kb * 1024, 0);
 }
 
+// The blocks a folder takes for itself, apart from its contents: 4 KB on ext4, 0 on APFS.
+export async function folderOwnBytes(paths) {
+  let total = 0;
+  for (const p of paths) {
+    try {
+      const s = await stat(p);
+      if (s.isDirectory()) total += s.blocks * 512;
+    } catch {}
+  }
+  return total;
+}
+
 export async function mapLimit(list, limit, fn) {
   const out = new Array(list.length);
   let next = 0;
