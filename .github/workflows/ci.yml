@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+# Tests run on Linux: scan tests set the platform, so they still cover the macOS layout.
+# The release workflow runs them again on a Mac before publishing. macOS runners
+# often sit unassigned for 15 minutes and fail, so they are left out here.
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,17 +19,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-      - run: npm test
-      - run: node bin/devsweep.js scan --no-projects
-
-  # One macOS run checks the macOS folder layout on a real Mac.
-  test-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
       - run: npm test
       - run: node bin/devsweep.js scan --no-projects
 
